@@ -796,7 +796,7 @@ def test_sidebar_footer_text_wraps(console):
 
 def test_a_repeated_ticket_id_creates_nothing_and_shows_a_banner(empty_console, monkeypatch):
     c = empty_console
-    monkeypatch.setattr("triage_agent.web.app.uuid.uuid4", lambda: uuid.UUID(int=0))  # force a repeated short id
+    monkeypatch.setattr("triage_agent.web.service.uuid.uuid4", lambda: uuid.UUID(int=0))  # force a repeated short id
     assert c.post("/messages", text="Which fees apply?", language="en").endswith("?msg=message")
     cases, rows = c.store.list(), c.audit_count()
     assert c.post("/messages", text="Another question", language="en") == "/new?msg=duplicate"
