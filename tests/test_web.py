@@ -1,5 +1,5 @@
+import json
 import re
-import socket
 import threading
 import time
 import uuid
@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from conftest import ticket
+from conftest import audit_count, ticket
 from fastapi.testclient import TestClient
 
 import triage_agent
@@ -51,7 +51,7 @@ class Console:
         return [e.event for e in self.audit.events(case_id)]
 
     def audit_count(self):
-        return self.app.state.store.conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0]
+        return audit_count(self.app)
 
 
 @pytest.fixture
@@ -80,18 +80,6 @@ def lane_of(html, ticket_id):
         if f">{ticket_id} · " in lane_html(html, key):
             return key
     return None
-
-
-# --- Network guard -------------------------------------------------------------------------------
-def test_loopback_socketpair_works_but_outbound_fails():
-    a, b = socket.socketpair()
-    a.sendall(b"ok")
-    assert b.recv(2) == b"ok"
-    a.close(), b.close()
-    with pytest.raises(OSError):
-        socket.create_connection(("93.184.216.34", 80))
-    with pytest.raises(OSError):
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
 
 # --- Seeding and pages -----------------------------------------------------------------------------
@@ -541,7 +529,7 @@ def test_bad_typed_input_creates_nothing(empty_console, text, language):
     assert "Not done:</strong> Nothing was created." in c.client.get("/new?msg=invalid_message").text
 
 
-def test_typed_text_limits_and_missing_fields(empty_console):
+def test_typed_text_is_trimmed_and_normalized(empty_console):
     c = empty_console
     assert c.client.post("/messages", data={}).headers["location"] == "/new?msg=invalid_message"  # not a 422
     exact = typed(c, "  " + "a" * 1990 + " fraud  ")  # trimmed to 1996 characters, within the limit
@@ -846,3 +834,15 @@ def test_case_page_matches_snapshot(console, request):
         CASE_SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
         CASE_SNAPSHOT.write_text(html, encoding="utf-8", newline="\n")
     assert CASE_SNAPSHOT.read_text(encoding="utf-8").replace("\r\n", "\n") == html.replace("\r\n", "\n")
+
+
+def test_details_show_masked_message(make_app):
+    app = make_app(db_path=":memory:", seed_tickets=None)
+    case = app.state.pipeline.process(ticket("Fees? IBAN DE89 3704 0044 0532 0130 00, mail a.b@example.org", id="M1"))
+    html = TestClient(app).get(f"/cases/{case.id}").text
+    details = html.split('<details class="steps">', 1)[1]
+    classify_row = details.split("<td>3. Classify</td>", 1)[1].split("</tr>", 1)[0]
+    assert "the masked message: Fees? IBAN &lt;IBAN_1&gt;, mail &lt;EMAIL_1&gt;" in classify_row
+    assert "DE89 3704" not in details
+    # Nothing masked was stored anywhere new.
+    assert "IBAN_1" not in json.dumps(app.state.store.conn.execute("SELECT * FROM cases").fetchall())

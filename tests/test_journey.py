@@ -1,4 +1,4 @@
-from conftest import ticket
+from conftest import scripted, ticket
 
 from triage_agent.config import load_config
 from triage_agent.gate import Gate
@@ -9,9 +9,6 @@ from triage_agent.web.journey import STEPS, Context, ai_decision, journey
 
 DONE, SKIPPED, TURN, PENDING = "Done", "Skipped", "Your turn", "Pending"
 
-
-def scripted(label, confidence=0.95, subtype=None):
-    return FakeLLM(script=[ClassifierResult(label=label, subtype=subtype, confidence=confidence)])
 
 
 def trail(env, case_id):
@@ -156,7 +153,7 @@ def test_class_correction_is_shown(make_env, config):
     assert steps[4][1] == TURN
 
 
-def test_steps_carry_input_and_config(make_env):
+def test_steps_carry_inputs_and_config(make_env):
     ctx = Context(threshold=0.7, rule_count=3, providers={"fake": "fake: keyword fake (offline)"},
                   chain="fake", masked="Fees? IBAN <IBAN_1>", reviewer="rev-1")
     env = make_env(llm=FallbackChain([("fake", FakeLLM(script=[ClassifierResult(label="fee_question", confidence=0.9)]))]))

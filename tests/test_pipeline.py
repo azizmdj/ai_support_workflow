@@ -1,16 +1,12 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from conftest import ticket
+from conftest import scripted, ticket
 
 from triage_agent.config import load_config
 from triage_agent.llm import FakeLLM
 from triage_agent.models import CaseState, ClassifierResult, text_hash
 from triage_agent.pipeline import DuplicateTicket
-
-
-def scripted(label, confidence=0.95, subtype=None):
-    return FakeLLM(script=[ClassifierResult(label=label, subtype=subtype, confidence=confidence, reason="scripted")])
 
 
 def test_routine_ticket_gets_filled_draft(make_env, config):
@@ -107,14 +103,13 @@ def test_locked_class_from_model_is_escalated_without_draft(make_env):
     assert (case.state, case.team, case.draft) == (CaseState.ESCALATED, "complaints_team", None)
 
 
-@pytest.mark.parametrize("label,expected", [
-    ("fee_question", timedelta(days=2)),
-    ("card_blocked", timedelta(hours=4)),
-    ("fee_question@low", timedelta(hours=24)),  # unclear uses unclear_deadline
+@pytest.mark.parametrize("label,confidence,expected", [
+    ("fee_question", 0.95, timedelta(days=2)),
+    ("card_blocked", 0.95, timedelta(hours=4)),
+    ("fee_question", 0.1, timedelta(hours=24)),  # low confidence: unclear, which uses unclear_deadline
 ])
-def test_due_at_is_received_at_plus_deadline(make_env, label, expected):
-    label, _, low = label.partition("@")
-    env = make_env(llm=scripted(label, confidence=0.1 if low else 0.95))
+def test_due_at_is_received_at_plus_deadline(make_env, label, confidence, expected):
+    env = make_env(llm=scripted(label, confidence=confidence))
     received = datetime(2026, 11, 2, 23, 30, tzinfo=timezone(timedelta(hours=1)))  # 22:30 UTC
     case = env.run(ticket("question", received_at=received))
     assert case.received_at.tzinfo == timezone.utc

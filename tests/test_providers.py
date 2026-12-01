@@ -153,3 +153,19 @@ def test_anthropic_temperature_is_rejected(pack):
     edit_yaml(pack / "models.yaml", lambda d: d["providers"][2].update(temperature=0.2))
     with pytest.raises(ConfigError, match="temperature is not supported for kind anthropic"):
         load_config(pack)
+
+
+def test_unknown_provider_in_routing_is_rejected(pack):
+    edit_yaml(pack / "models.yaml", lambda d: d["routing"].update(default=["fake", "nope"]))
+    with pytest.raises(ConfigError) as info:
+        load_config(pack)
+    assert any("unknown provider id 'nope'" in e for e in info.value.errors)
+
+
+def test_literal_api_key_is_rejected_without_echoing_it(pack):
+    secret = "literal-secret-value-123"
+    edit_yaml(pack / "models.yaml", lambda d: d["providers"][1].update(api_key=secret))
+    with pytest.raises(ConfigError) as info:
+        load_config(pack)
+    assert any("literal api_key is not allowed" in e for e in info.value.errors)
+    assert secret not in str(info.value)

@@ -11,7 +11,7 @@ from triage_agent.audit import AuditLog
 from triage_agent.config import load_config
 from triage_agent.gate import Gate
 from triage_agent.llm import FakeLLM
-from triage_agent.models import Ticket
+from triage_agent.models import ClassifierResult, Ticket
 from triage_agent.pipeline import Pipeline
 from triage_agent.store import SQLiteCaseStore, connect
 from triage_agent.ticket_source import MockTicketSource, load_tickets
@@ -137,6 +137,32 @@ def make_app():
     yield _make
     for app in apps:
         app.state.store.conn.close()
+
+
+def scripted(label, confidence=0.95, subtype=None):
+    """A fake model that always gives this answer."""
+    return FakeLLM(script=[ClassifierResult(label=label, subtype=subtype, confidence=confidence)])
+
+
+class RecordingModel:
+    """A TextModel (the layer below the classifier) that records every payload and answers from a script.
+    An answer that is an exception is raised instead. The last answer repeats."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers) or ['{"label": "fee_question", "subtype": null, "confidence": 0.9, "reason": "ok"}']
+        self.payloads: list[tuple[str, str]] = []
+
+    def complete(self, system, user):
+        self.payloads.append((system, user))
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def audit_count(app) -> int:
+    """Number of audit rows in a console app's database."""
+    return app.state.store.conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0]
 
 
 def ticket(text, *, id="X1", language="en", metadata=None, received_at=None) -> Ticket:

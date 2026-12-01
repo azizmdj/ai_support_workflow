@@ -1,19 +1,10 @@
 import pytest
-from conftest import ticket
+from conftest import RecordingModel, ticket
 
 from triage_agent import masking
 from triage_agent.llm import FallbackChain, LLMClassifier
 from triage_agent.masking import mask, unmask
 from triage_agent.models import CaseState
-
-
-class CountingModel:
-    def __init__(self):
-        self.calls = 0
-
-    def complete(self, system, user):
-        self.calls += 1
-        return '{"label": "fee_question", "confidence": 0.9}'
 
 
 @pytest.mark.parametrize("value,kind", [
@@ -29,7 +20,7 @@ class CountingModel:
     ("0151/2345678", "PHONE"),
     ("030 1234567", "PHONE"),
 ])
-def test_each_pattern(value, kind):
+def test_each_pii_kind_is_masked(value, kind):
     masked, mapping = mask(f"Hello, here it is: {value}. Thanks")
     assert value not in masked
     assert f"<{kind}_1>" in masked
@@ -71,8 +62,8 @@ def test_names_are_not_detected():
 
 
 def test_mask_failure_fails_closed(make_env, monkeypatch):
-    model = CountingModel()
-    fallback = CountingModel()
+    model = RecordingModel()
+    fallback = RecordingModel()
     chain = FallbackChain([("real", LLMClassifier(model)), ("second", LLMClassifier(fallback))])
 
     def broken(text):
@@ -81,7 +72,7 @@ def test_mask_failure_fails_closed(make_env, monkeypatch):
     monkeypatch.setattr(masking, "mask", broken)
     env = make_env(llm=chain)
     case = env.run(ticket("Which fees apply? IBAN DE89 3704 0044 0532 0130 00"))
-    assert model.calls == 0 and fallback.calls == 0
+    assert model.payloads == [] and fallback.payloads == []
     assert case.state == CaseState.NEEDS_PERSON
     rows = [e for e in env.audit.events(case.id) if e.event == "mask_failed"]
     assert rows and rows[0].payload == {"error_type": "MaskingError", "reason_code": "mask_failed"}

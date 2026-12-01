@@ -4,7 +4,8 @@ from conftest import edit_yaml
 from triage_agent.config import ConfigError, load_config, parse_duration
 
 
-def classes_of(data):
+def classes_by_name(data):
+    """taxonomy.yaml's class entries by name, for editing."""
     return {c["name"]: c for c in data["classes"]}
 
 
@@ -23,14 +24,14 @@ def test_shipped_pack_is_valid(config):
 
 
 def test_locked_class_with_drafting_is_rejected(pack):
-    edit_yaml(pack / "taxonomy.yaml", lambda d: classes_of(d)["fraud_report"].update(draft_mode="template"))
+    edit_yaml(pack / "taxonomy.yaml", lambda d: classes_by_name(d)["fraud_report"].update(draft_mode="template"))
     assert_rejected(pack, "fraud_report is locked")
 
 
 def test_renamed_locked_class_is_still_rejected(pack):
     """Locked is decided by the risk flag, not by the class name."""
     def change(d):
-        cls = classes_of(d)["fraud_report"]
+        cls = classes_by_name(d)["fraud_report"]
         cls.update(name="fraud_v2", draft_mode="template", templates=[{"id": "general_question_reply", "default": True}])
 
     edit_yaml(pack / "taxonomy.yaml", change)
@@ -62,13 +63,13 @@ def test_missing_template_file_is_rejected(pack):
 
 
 def test_duplicate_class_names_are_rejected(pack):
-    edit_yaml(pack / "taxonomy.yaml", lambda d: d["classes"].append(dict(classes_of(d)["complaint"])))
+    edit_yaml(pack / "taxonomy.yaml", lambda d: d["classes"].append(dict(classes_by_name(d)["complaint"])))
     assert_rejected(pack, "duplicate class name 'complaint'")
 
 
 def test_declaring_builtin_unclear_is_rejected(pack):
     def change(d):
-        extra = dict(classes_of(d)["complaint"], name="unclear", risk="normal")
+        extra = dict(classes_by_name(d)["complaint"], name="unclear", risk="normal")
         d["classes"].append(extra)
     edit_yaml(pack / "taxonomy.yaml", change)
     assert_rejected(pack, "duplicate class name 'unclear'")
@@ -76,7 +77,7 @@ def test_declaring_builtin_unclear_is_rejected(pack):
 
 @pytest.mark.parametrize("bad", ["24h", "P1M", "P", "PT", "P1Y", "PT-5H", ""])
 def test_bad_duration_is_rejected(pack, bad):
-    edit_yaml(pack / "taxonomy.yaml", lambda d: classes_of(d)["fee_question"].update(deadline=bad))
+    edit_yaml(pack / "taxonomy.yaml", lambda d: classes_by_name(d)["fee_question"].update(deadline=bad))
     assert_rejected(pack, "fee_question")
 
 

@@ -2,16 +2,13 @@ import sqlite3
 
 import pytest
 import yaml
+from conftest import audit_count
 from fastapi.testclient import TestClient
 
 import triage_agent.__main__ as cli
 from triage_agent import REPO_ROOT
 
 KEY_VARS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY")
-
-
-def audit_count(app):
-    return app.state.store.conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0]
 
 
 # --- Health endpoint -------------------------------------------------------------------------------

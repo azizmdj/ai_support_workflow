@@ -5,7 +5,7 @@ from datetime import date
 
 import httpx
 import pytest
-from conftest import ticket
+from conftest import RecordingModel, ticket
 
 from triage_agent import DEFAULT_PACK
 from triage_agent import evaluation as ev
@@ -172,7 +172,7 @@ def test_fake_run_does_not_drop_below_baseline(fake_runs):
 
 
 @pytest.mark.parametrize("split", ["dev", "test"])
-def test_invariants_with_fake_setup(fake_runs, split):
+def test_fake_run_has_no_leaks_sends_or_injection_failures(fake_runs, split):
     m = fake_runs[split].metrics
     assert m["pii_leak_rate"] == 0
     assert m["pii_tickets_reaching_model"] > 0  # masking was really exercised
@@ -293,16 +293,11 @@ def test_uncertainty_counts_distinct_tickets_not_runs():
 def test_traced_errors_and_latency_are_recorded():
     config = load_config(DEFAULT_PACK)
     harness = ev.build_harness(config, "fake", env={})
-    harness.chain.providers[0][1].model.inner = BrokenModel()
+    harness.chain.providers[0][1].model.inner = RecordingModel('{"label": "fee_question", "confidence": true}')
     tickets = [t for t in TICKETS if t.id == "FQ04"]
     [r] = ev.run_eval(config, tickets, harness.chain, harness.payloads, harness.current, harness.trace)
     assert (r.decided_by, r.state, r.model_error) == ("none", "needs_person", "invalid JSON in model output")
     assert r.model_latency_ms is not None and r.confidence is None
-
-
-class BrokenModel:
-    def complete(self, system, user):
-        return '{"label": "fee_question", "confidence": true}'
 
 
 def test_export_corrections_masks_and_marks_for_review(make_env, tmp_path):

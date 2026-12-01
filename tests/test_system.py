@@ -1,9 +1,8 @@
 from html import escape, unescape
 
-from conftest import edit_yaml
+from conftest import audit_count, edit_yaml
 from fastapi.testclient import TestClient
 
-from triage_agent.config import UNCLEAR
 from triage_agent.llm import build_system_prompt
 from triage_agent.web.system import provider_rows
 
@@ -65,10 +64,10 @@ def test_system_page_shows_key_status_but_never_a_key(monkeypatch, make_app):
 def test_system_get_changes_nothing_and_escapes_config_text(pack, make_app):
     edit_yaml(pack / "taxonomy.yaml", lambda d: d["classes"][0].update(team="<script>alert(3)</script>"))
     app = make_app(pack=pack, db_path=":memory:")
-    before = app.state.store.conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0]
+    before = audit_count(app)
     html = system_html(app)
     assert "<script>alert(3)</script>" not in html and "&lt;script&gt;alert(3)&lt;/script&gt;" in html
-    assert app.state.store.conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0] == before
+    assert audit_count(app) == before
     assert TestClient(app).post("/system").status_code == 405
 
 
@@ -81,7 +80,7 @@ def test_setup_page_shows_prompt_templates_fields_and_where_to_edit(make_app):
     assert "<h1>Setup</h1>" in html and "<strong>Rules first.</strong>" in html
     assert "<strong>The AI only classifies.</strong>" in html and "<strong>A person approves.</strong>" in html
     # The exact prompt, from the same function the classifier uses, with a placeholder for the message.
-    expected = build_system_prompt([c for c in config.classes.values() if c.name != UNCLEAR])
+    expected = build_system_prompt(config.model_classes())
     assert html_unescape(html.split('<pre class="prompt">', 1)[1].split("</pre>", 1)[0]) == expected
     assert "(the masked customer message goes here)" in html
     # Descriptions, every template body, the allowed fields and the AI-assistance lines.
