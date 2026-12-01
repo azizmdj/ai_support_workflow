@@ -3,7 +3,7 @@ Key variables are reported as set or not set; a key value is never read into the
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from urllib.parse import urlparse
 
 from ..config import UNCLEAR, Config
@@ -43,10 +43,11 @@ def provider_rows(config: Config, chain: list[str], env: Mapping[str, str]) -> l
     return rows
 
 
-def provider_label(config: Config, pid: str) -> str:
-    """Plain name for the header and sidebar: the offline fake is called what it is."""
+def provider_label(config: Config, pid: str, offline_test_ids: Collection[str] = ()) -> str:
+    """Plain name for the header and sidebar: an offline test model is called what it is. That is a fake provider
+    from models.yaml, or an injected provider listed in offline_test_ids."""
     spec = config.models.providers.get(pid)
-    if (spec is not None and spec.kind == "fake") or pid == "FakeLLM":  # FakeLLM: an injected test double
+    if (spec is not None and spec.kind == "fake") or pid in offline_test_ids:
         return TEST_MODEL
     return pid
 

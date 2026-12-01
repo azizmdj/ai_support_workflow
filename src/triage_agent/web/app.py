@@ -21,7 +21,7 @@ from ..audit import AuditLog
 from ..config import load_config, load_scenarios
 from ..evaluation import RESULTS_DIR
 from ..gate import Gate
-from ..llm import FallbackChain, LLMProvider
+from ..llm import FallbackChain, StandaloneProvider
 from ..pipeline import Pipeline
 from ..providers.registry import build_llm
 from ..runtime import load_runtime
@@ -43,11 +43,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.store.conn.close()
 
 
+def describe_models(llm: FallbackChain | StandaloneProvider) -> tuple[list[str], set[str]]:
+    """The provider ids the console shows, and which of them are offline test models. A chain's ids come from
+    models.yaml (where fake providers are marked by their kind); an injected provider names itself."""
+    if isinstance(llm, FallbackChain):
+        return llm.ids, set()
+    offline = {llm.provider_id} if llm.is_offline_test_model else set()
+    return [llm.provider_id], offline
+
+
 def create_app(
     pack: Path = DEFAULT_PACK,
     db_path: str | None = None,
     reviewer_id: str | None = None,
-    llm: LLMProvider | None = None,
+    llm: FallbackChain | StandaloneProvider | None = None,
     seed_tickets: Path | None = DEFAULT_TICKETS,
     now: Callable[[], datetime] = utc_now,
     eval_results: Path = RESULTS_DIR,
@@ -73,8 +82,9 @@ def create_app(
     console = ConsoleService(config, store, audit, gate, pipeline, reviewer_id, scenarios, now)
     if seed_tickets is not None:
         console.seed(seed_tickets)
-    model_ids = llm.ids if isinstance(llm, FallbackChain) else [type(llm).__name__]
-    views = ConsoleViews(config, model_ids, reviewer_id, scenarios, console.languages, now, eval_results, env)
+    model_ids, offline_test_ids = describe_models(llm)
+    views = ConsoleViews(config, model_ids, offline_test_ids, reviewer_id, scenarios, console.languages, now,
+                         eval_results, env)
 
     app = FastAPI(title="Support triage console (unofficial demo)", docs_url=None, redoc_url=None, openapi_url=None,
                   lifespan=lifespan)

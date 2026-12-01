@@ -28,6 +28,14 @@ class LLMProvider(Protocol):
     def classify(self, text: str, classes: Sequence[ClassConfig]) -> ClassifierResult: ...
 
 
+class StandaloneProvider(LLMProvider, Protocol):
+    """A provider used on its own, without a FallbackChain (tests inject one into the console).
+    It has no id in models.yaml, so it names itself and says whether it is an offline test model."""
+
+    provider_id: str
+    is_offline_test_model: bool
+
+
 # (label, subtype, keywords). Subtype entries come first so they win inside a class.
 DEFAULT_KEYWORDS: list[tuple[str, str | None, list[str]]] = [
     ("card_blocked", "lost_or_stolen", ["lost", "stolen", "verloren", "gestohlen"]),
@@ -45,6 +53,9 @@ class FakeLLM:
 
     Scripted items may be ClassifierResult, a raw dict/object (to test invalid output) or an Exception.
     """
+
+    provider_id = "FakeLLM"  # its id in the console when injected without a chain
+    is_offline_test_model = True
 
     def __init__(
         self,

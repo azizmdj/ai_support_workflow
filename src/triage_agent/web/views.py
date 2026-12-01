@@ -78,17 +78,19 @@ def masked_view(text: str) -> str:
 class ConsoleViews:
     """Renders the Review, Setup and Monitor pages. Holds the fixed facts every page shows (model chain, config)."""
 
-    def __init__(self, config: Config, model_ids: list[str], reviewer: str, scenarios: dict[str, Scenario],
-                 languages: list[str], now: Callable[[], datetime], eval_results: Path, env: Mapping[str, str]):
+    def __init__(self, config: Config, model_ids: list[str], offline_test_ids: set[str], reviewer: str,
+                 scenarios: dict[str, Scenario], languages: list[str], now: Callable[[], datetime], eval_results: Path,
+                 env: Mapping[str, str]):
         self.config = config
         self.model_ids = model_ids
+        self.offline_test_ids = offline_test_ids  # injected providers that are offline test models
         self.reviewer = reviewer
         self.scenarios = scenarios
         self.languages = languages
         self.now = now
         self.eval_results = eval_results
         self.env = env
-        self.model_label = ", then ".join(system.provider_label(config, pid) for pid in model_ids)
+        self.model_label = ", then ".join(self._label(pid) for pid in model_ids)
         self.jinja = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True)
 
     def review(self, view: CaseView, msg: str | None) -> HTMLResponse:
@@ -167,8 +169,11 @@ class ConsoleViews:
             providers={pid: system.model_summary(self.config, pid) for pid in self.model_ids},
             chain=" -> ".join(self.model_ids),
             reviewer=self.reviewer,
-            provider_labels={pid: system.provider_label(self.config, pid) for pid in self.model_ids},
+            provider_labels={pid: self._label(pid) for pid in self.model_ids},
         )
+
+    def _label(self, pid: str) -> str:
+        return system.provider_label(self.config, pid, self.offline_test_ids)
 
     def _page(self, template: str, name: str, paused: bool, msg: str | None = None, **context: Any) -> HTMLResponse:
         """Render a page with the shared header: tab, model chain, config version, pause state and banner."""
