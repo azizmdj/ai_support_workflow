@@ -3,7 +3,7 @@ loaded config. Nothing here is stored; the audit log never holds message text.""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..audit import AuditEvent
 from ..config import UNCLEAR
@@ -54,129 +54,154 @@ class Context:
     provider_labels: dict[str, str] = field(default_factory=dict)  # provider id -> plain name for the AI box
 
 
-def _step(number: int, result: str, status: str, input: str = "", config: str = "") -> Step:
-    name, anchor, actor, _ = STEPS[number - 1]
-    return Step(number, name, anchor, actor, result, status, input, config)
+def _step(number: int, result: str, status: str, inputs: str = "", config: str = "") -> Step:
+    name, anchor, actor, _description = STEPS[number - 1]
+    return Step(number, name, anchor, actor, result, status, inputs, config)
+
+
+def _first(rows: list[AuditEvent], event: str) -> AuditEvent | None:
+    """The earliest audit row of this kind, if any."""
+    return next((row for row in rows if row.event == event), None)
+
+
+def _last(rows: list[AuditEvent], event: str) -> AuditEvent | None:
+    """The latest audit row of this kind, if any."""
+    return next((row for row in reversed(rows) if row.event == event), None)
+
+
+def _threshold_text(ctx: Context) -> str:
+    return f"threshold {ctx.threshold}" if ctx.threshold is not None else "threshold from settings.yaml"
+
+
+def _rules_config(ctx: Context) -> str:
+    return f"rules.yaml ({ctx.rule_count} rules)" if ctx.rule_count is not None else "rules.yaml"
 
 
 def journey(case: Case, rows: list[AuditEvent], ctx: Context | None = None) -> list[Step]:
-    ctx = ctx or Context()
-    by_event: dict[str, list[AuditEvent]] = {}
-    for row in rows:
-        by_event.setdefault(row.event, []).append(row)
-
-    def first(event: str) -> AuditEvent | None:
-        return by_event.get(event, [None])[0]
-
-    def last(event: str) -> AuditEvent | None:
-        return by_event.get(event, [None])[-1]
-
-    threshold = f"threshold {ctx.threshold}" if ctx.threshold is not None else "threshold from settings.yaml"
-    rules_cfg = f"rules.yaml ({ctx.rule_count} rules)" if ctx.rule_count is not None else "rules.yaml"
-
+    """The six steps of one case: what each step saw, what it decided and which config controlled it."""
+    if ctx is None:
+        ctx = Context()
     received = case.received_at.strftime("%Y-%m-%d %H:%M UTC")
-    steps = [_step(1, f"received {received}", DONE, input="customer message from the ticket system",
-                   config=f"ticket {case.ticket_id}, language {case.language}")]
+    received_step = _step(1, f"received {received}", DONE, inputs="customer message from the ticket system",
+                          config=f"ticket {case.ticket_id}, language {case.language}")
+    return [
+        received_step,
+        _rules_step(case, rows, ctx),
+        _classify_step(rows, ctx),
+        _template_step(case, rows, ctx),
+        *_review_steps(case, rows, ctx),
+    ]
 
-    # 2. Rules
-    rule, paused = first("rule_matched"), first("held_paused")
+
+def _rules_step(case: Case, rows: list[AuditEvent], ctx: Context) -> Step:
+    """Step 2: which rule fired, or that triage was paused, or that no rule matched."""
     rules_input = "the message text (case and accents ignored)"
+    rules_cfg = _rules_config(ctx)
+    rule = _first(rows, "rule_matched")
     if rule:
-        steps.append(_step(2, rule_fired_text(rule.payload.get("rule_id"), case.rule_pattern), DONE, rules_input,
-                           rules_cfg))
-    elif paused:
-        steps.append(_step(2, "held: paused", DONE, rules_input, f"{rules_cfg}; pause switch on"))
-    else:
-        steps.append(_step(2, "no rule matched", DONE, rules_input, rules_cfg))
+        return _step(2, rule_fired_text(rule.payload.get("rule_id"), case.rule_pattern), DONE, rules_input, rules_cfg)
+    if _first(rows, "held_paused"):
+        return _step(2, "held: paused", DONE, rules_input, f"{rules_cfg}; pause switch on")
+    return _step(2, "no rule matched", DONE, rules_input, rules_cfg)
 
-    # 3. Classify
-    classified, model_error = first("classified"), first("model_error")
+
+def _classify_step(rows: list[AuditEvent], ctx: Context) -> Step:
+    """Step 3: the model's answer, or why the model was not called or failed. A reviewer's correction is added."""
+    threshold = _threshold_text(ctx)
     model_input = f"the masked message: {ctx.masked}" if ctx.masked is not None else "the masked message"
     chain_cfg = f"chain {ctx.chain}, {threshold}" if ctx.chain else threshold
-    if rule:
-        classify = _step(3, "skipped: rule fired", SKIPPED, "nothing: no model call", "-")
-    elif paused:
-        classify = _step(3, "skipped: paused", SKIPPED, "nothing: no model call", "pause switch on")
-    elif first("mask_failed"):
-        classify = _step(3, "failed: masking failed, no model call", DONE, "nothing: masking failed", chain_cfg)
-    elif model_error:
-        classify = _step(3, "failed: model error", DONE, model_input, chain_cfg)
+    classified = _first(rows, "classified")
+    if _first(rows, "rule_matched"):
+        step = _step(3, "skipped: rule fired", SKIPPED, "nothing: no model call", "-")
+    elif _first(rows, "held_paused"):
+        step = _step(3, "skipped: paused", SKIPPED, "nothing: no model call", "pause switch on")
+    elif _first(rows, "mask_failed"):
+        step = _step(3, "failed: masking failed, no model call", DONE, "nothing: masking failed", chain_cfg)
+    elif _first(rows, "model_error"):
+        step = _step(3, "failed: model error", DONE, model_input, chain_cfg)
     elif classified:
-        p = classified.payload
-        label, conf, provider = p.get("class"), p.get("confidence"), p.get("provider")
-        text = f"{label} {conf:.2f}" if isinstance(conf, (int, float)) else str(label)
-        if p.get("reason_code") == "low_confidence":
-            text += " (low confidence)"
-        if provider:
-            text += f" via {provider}"
-        output_detail = f"; subtype {p['subtype']}" if p.get("subtype") else ""
-        model_cfg = ctx.providers.get(provider or "", "")
-        cfg = ", ".join(x for x in (model_cfg, threshold) if x)
-        classify = _step(3, text + output_detail, DONE, model_input, cfg)
+        step = _classified_step(classified, ctx, model_input)
     else:
-        classify = _step(3, "not run yet", PENDING)
-    corrected = last("class_corrected")
+        step = _step(3, "not run yet", PENDING)
+    corrected = _last(rows, "class_corrected")
     if corrected:
-        classify = Step(3, classify.name, classify.anchor, classify.actor,
-                        f"{classify.result}; corrected to {corrected.payload.get('new_class')} by {corrected.actor}",
-                        classify.status, classify.input, classify.config)
-    steps.append(classify)
+        new_class = corrected.payload.get("new_class")
+        step = replace(step, result=f"{step.result}; corrected to {new_class} by {corrected.actor}")
+    return step
 
-    # 4. Template: the last outcome wins (a class correction redrafts).
+
+def _classified_step(classified: AuditEvent, ctx: Context, model_input: str) -> Step:
+    """Step 3 when the model answered: label, confidence, provider and subtype, e.g. "fee_question 0.90 via fake"."""
+    payload = classified.payload
+    label = payload.get("class")
+    confidence = payload.get("confidence")
+    provider = payload.get("provider")
+    text = f"{label} {confidence:.2f}" if isinstance(confidence, (int, float)) else str(label)
+    if payload.get("reason_code") == "low_confidence":
+        text += " (low confidence)"
+    if provider:
+        text += f" via {provider}"
+    if payload.get("subtype"):
+        text += f"; subtype {payload['subtype']}"
+    model_cfg = ctx.providers.get(provider or "", "")
+    cfg = ", ".join(part for part in (model_cfg, _threshold_text(ctx)) if part)
+    return _step(3, text, DONE, model_input, cfg)
+
+
+def _template_step(case: Case, rows: list[AuditEvent], ctx: Context) -> Step:
+    """Step 4: the template used, or why there is no draft. The last outcome wins (a class correction redrafts)."""
     tpl_input = f"class {case.class_name}, language {case.language}, ticket fields"
     tpl_cfg = "taxonomy.yaml, templates/, allowed fields in settings.yaml"
-    template = _step(4, "not run yet", PENDING)
+    rule = _first(rows, "rule_matched")
+    step = _step(4, "not run yet", PENDING)
     for row in rows:
+        reason_code = row.payload.get("reason_code")
         if row.event == "drafted":
-            template = _step(4, str(row.payload.get("template_id")), DONE, tpl_input, tpl_cfg)
+            step = _step(4, str(row.payload.get("template_id")), DONE, tpl_input, tpl_cfg)
         elif row.event == "draft_blocked":
-            if row.payload.get("reason_code") == "missing_field":
+            if reason_code == "missing_field":
                 why = f"missing {row.payload.get('field')}"
             else:
                 why = f"no {row.payload.get('lang')} template"
-            template = _step(4, f"no draft: {why}", SKIPPED, tpl_input, tpl_cfg)
-        elif row.event == "routed" and row.payload.get("reason_code") in _NO_DRAFT:
-            why = _NO_DRAFT[row.payload["reason_code"]]
-            if row.payload.get("reason_code") == "no_draft_class" and row.payload.get("class") == UNCLEAR:
-                why = "class unclear"
-            if rule and row.payload.get("reason_code") in {"locked_class", "rule_escalation"}:
+            step = _step(4, f"no draft: {why}", SKIPPED, tpl_input, tpl_cfg)
+        elif row.event == "routed" and reason_code in _NO_DRAFT:
+            if rule and reason_code in {"locked_class", "rule_escalation"}:
                 # The pipeline records the locked class first, but what the reader needs is that a rule fired.
-                template = _step(4, f"no draft: rule {rule.payload.get('rule_id')} fired", SKIPPED, tpl_input,
-                                 rules_cfg)
+                rule_id = rule.payload.get("rule_id")
+                step = _step(4, f"no draft: rule {rule_id} fired", SKIPPED, tpl_input, _rules_config(ctx))
                 continue
-            template = _step(4, f"no draft: {why}", SKIPPED, tpl_input, "risk flag and draft mode in taxonomy.yaml")
-    steps.append(template)
+            why = _NO_DRAFT[reason_code]
+            if reason_code == "no_draft_class" and row.payload.get("class") == UNCLEAR:
+                why = "class unclear"
+            step = _step(4, f"no draft: {why}", SKIPPED, tpl_input, "risk flag and draft mode in taxonomy.yaml")
+    return step
 
-    # 5. Review and 6. Reply
+
+def _review_steps(case: Case, rows: list[AuditEvent], ctx: Context) -> list[Step]:
+    """Steps 5 and 6: what the reviewer did (or still has to do) and whether a reply went out."""
     gate_cfg = f"approval gate, reviewer {ctx.reviewer}" if ctx.reviewer else "approval gate"
     review_input = f"draft {case.draft_hash[:8]}" if case.draft_hash else "the case, without a draft"
     reply_cfg = f"AI-disclosure line ({case.language}) from settings.yaml"
-    state = case.state
-    if state == CaseState.SENT:
-        approved = last("approved")
+    not_sent = _step(6, "not sent yet", PENDING, "the approved draft", reply_cfg)
+    handled_by_person = _step(6, "no reply: handled by a person", SKIPPED, "-", "-")
+    if case.state == CaseState.SENT:
+        approved = _last(rows, "approved")
         who = approved.actor if approved else case.reviewer_id
-        verb = "edited and approved" if first("edited") else "approved"
-        steps.append(_step(5, f"{verb} by {who}", DONE, review_input, gate_cfg))
-        steps.append(_step(6, "sent, with AI-assistance note", DONE, "the approved draft", reply_cfg))
-    elif state == CaseState.TAKEN:
-        steps.append(_step(5, f"taken by {case.reviewer_id}", DONE, review_input, gate_cfg))
-        steps.append(_step(6, "no reply: handled by a person", SKIPPED, "-", "-"))
-    elif state == CaseState.ESCALATED:
-        by = last("escalated")
+        verb = "edited and approved" if _first(rows, "edited") else "approved"
+        return [_step(5, f"{verb} by {who}", DONE, review_input, gate_cfg),
+                _step(6, "sent, with AI-assistance note", DONE, "the approved draft", reply_cfg)]
+    if case.state == CaseState.TAKEN:
+        return [_step(5, f"taken by {case.reviewer_id}", DONE, review_input, gate_cfg), handled_by_person]
+    if case.state == CaseState.ESCALATED:
+        by = _last(rows, "escalated")
         text = f"escalated by {by.actor}: waiting for Take case" if by else "escalated: waiting for Take case"
-        steps.append(_step(5, text, YOUR_TURN, review_input, gate_cfg))
-        steps.append(_step(6, "no reply: handled by a person", SKIPPED, "-", "-"))
-    elif state == CaseState.DRAFTED:
+        return [_step(5, text, YOUR_TURN, review_input, gate_cfg), handled_by_person]
+    if case.state == CaseState.DRAFTED:
         text = "waiting: approve, edit or escalate" + (" (edited)" if case.edited else "")
-        steps.append(_step(5, text, YOUR_TURN, review_input, gate_cfg))
-        steps.append(_step(6, "not sent yet", PENDING, "the approved draft", reply_cfg))
-    elif state == CaseState.NEEDS_PERSON:
-        steps.append(_step(5, "waiting: pick a class or escalate", YOUR_TURN, review_input, gate_cfg))
-        steps.append(_step(6, "not sent yet", PENDING, "the approved draft", reply_cfg))
-    else:
-        steps.append(_step(5, "waiting", PENDING))
-        steps.append(_step(6, "not sent yet", PENDING))
-    return steps
+        return [_step(5, text, YOUR_TURN, review_input, gate_cfg), not_sent]
+    if case.state == CaseState.NEEDS_PERSON:
+        return [_step(5, "waiting: pick a class or escalate", YOUR_TURN, review_input, gate_cfg), not_sent]
+    return [_step(5, "waiting", PENDING), _step(6, "not sent yet", PENDING)]
 
 
 # --- AI decision box ----------------------------------------------------------------------------
