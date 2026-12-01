@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import DEFAULT_PACK, evaluation
 from .audit import AuditLog
-from .config import UNCLEAR, ConfigError, load_config
+from .config import ConfigError, load_config
 from .masking import mask
 from .providers import ProviderError
 from .providers.registry import build_llm
@@ -62,9 +62,8 @@ def classify(pack: Path, text: str) -> int:
     llm = build_llm(config)
     print(f"model chain: {llm.describe()}")
     print(f"masked text: {mask(text)[0]}")
-    classes = [c for c in config.classes.values() if c.name != UNCLEAR]
     try:
-        result = llm.classify(text, classes)
+        result = llm.classify(text, config.model_classes())
     except ProviderError as exc:
         print(f"provider error: {exc}", file=sys.stderr)
         return 1

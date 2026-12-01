@@ -6,10 +6,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from urllib.parse import urlparse
 
-from ..config import UNCLEAR, Config, parse_duration
+from ..config import UNCLEAR, Config
 from ..llm import build_system_prompt, build_user_prompt
 from ..models import ALLOWED_TRANSITIONS
 from ..providers.registry import effective_params
+from .durations import human_duration
 
 
 def provider_rows(config: Config, chain: list[str], env: Mapping[str, str]) -> list[dict]:
@@ -38,19 +39,6 @@ def provider_rows(config: Config, chain: list[str], env: Mapping[str, str]) -> l
 
 
 TEST_MODEL = "test model (no real AI)"
-
-
-def human_duration(value: str) -> str:
-    """ "PT1H" -> "1 hour", "P15D" -> "15 days", "PT24H" -> "1 day". Text that is not a duration is shown as is."""
-    try:
-        delta = parse_duration(value)
-    except ValueError:
-        return value
-    minutes = int(delta.total_seconds()) // 60
-    days, rest = divmod(minutes, 24 * 60)
-    hours, mins = divmod(rest, 60)
-    parts = [f"{n} {unit}{'' if n == 1 else 's'}" for n, unit in ((days, "day"), (hours, "hour"), (mins, "minute")) if n]
-    return " ".join(parts) or value
 
 
 RISK_LABELS = {"locked": "locked: always a person", "normal": "normal"}
@@ -111,8 +99,7 @@ PROMPT_PLACEHOLDER = "(the masked customer message goes here)"
 def classifier_prompt(config: Config) -> tuple[str, str]:
     """The exact system and user prompt a real model receives, built by the same functions the classifier uses.
     The message is a placeholder; nothing is sent anywhere."""
-    classes = [c for c in config.classes.values() if c.name != UNCLEAR]  # as in Pipeline._classify
-    return build_system_prompt(classes), build_user_prompt(PROMPT_PLACEHOLDER)
+    return build_system_prompt(config.model_classes()), build_user_prompt(PROMPT_PLACEHOLDER)
 
 
 def flow_rows(config: Config, chain: list[str]) -> list[dict]:

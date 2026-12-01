@@ -18,7 +18,7 @@ from triage_agent.models import Case, CaseState, ClassifierResult
 from triage_agent.pipeline import Pipeline
 from triage_agent.store import SQLiteCaseStore, connect
 from triage_agent.web import monitor
-from triage_agent.web.app import relative_due, short_due
+from triage_agent.web.durations import relative_due, short_due
 from triage_agent.web.journey import STEPS
 
 NOW = datetime(2026, 11, 2, 12, 0, tzinfo=timezone.utc)

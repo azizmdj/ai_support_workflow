@@ -23,10 +23,10 @@ from pydantic import BaseModel
 
 from .. import DEFAULT_PACK, DEFAULT_TICKETS, REPO_ROOT
 from ..audit import AuditLog
-from ..config import UNCLEAR, load_config
+from ..config import load_config
 from ..gate import Gate, GateError
 from ..llm import FallbackChain, LLMProvider
-from ..masking import mask
+from ..masking import try_mask
 from ..models import FINAL_STATES, Case, CaseState, Ticket, normalize_newlines
 from ..pipeline import DuplicateTicket, Pipeline
 from ..providers.registry import build_llm
@@ -34,6 +34,7 @@ from ..runtime import load_runtime
 from ..store import CaseNotFound, SQLiteCaseStore, connect
 from ..ticket_source import MockTicketSource, load_tickets
 from . import monitor, system
+from .durations import human_duration, relative_due, short_due
 from .journey import Context, ai_decision, journey
 
 HERE = Path(__file__).parent
@@ -82,27 +83,6 @@ class Scenario(BaseModel):
 def load_scenarios(pack: Path) -> list[Scenario]:
     data = yaml.safe_load((pack / "scenarios.yaml").read_text(encoding="utf-8"))
     return [Scenario.model_validate(s) for s in data["scenarios"]]
-
-
-def relative_due(due: datetime | None, now: datetime) -> str:
-    if due is None:
-        return "no deadline"
-    seconds = int((due - now).total_seconds())
-    minutes = abs(seconds) // 60
-    days, rest = divmod(minutes, 24 * 60)
-    hours, mins = divmod(rest, 60)
-    span = f"{days}d {hours}h" if days else f"{hours}h {mins}m" if hours else f"{mins}m"
-    return f"due in {span}" if seconds >= 0 else f"overdue by {span}"
-
-
-def short_due(due: datetime | None, now: datetime) -> str:
-    """One unit only, for the queue: "due in 2h", "1h late", "3d late"."""
-    if due is None:
-        return "no deadline"
-    seconds = int((due - now).total_seconds())
-    minutes = abs(seconds) // 60
-    span = f"{minutes // 1440}d" if minutes >= 1440 else f"{minutes // 60}h" if minutes >= 60 else f"{minutes}m"
-    return f"due in {span}" if seconds >= 0 else f"{span} late"
 
 
 BLOCKED_NOTES = {
@@ -247,7 +227,7 @@ def create_app(
             events=events,
             steps=steps,
             ai=ai,
-            classes=[c for c in config.classes.values() if c.name != UNCLEAR],
+            classes=config.model_classes(),
             due=lambda c: relative_due(c.due_at, current),
             line=lambda c: queue_line(c, current),
             blocked=blocked_note(events) if selected and selected.state == CaseState.NEEDS_PERSON else None,
@@ -255,10 +235,8 @@ def create_app(
 
     def masked_view(text: str) -> str:
         """What a real model sees. Computed on the fly from the stored ticket, never stored."""
-        try:
-            return mask(text)[0]
-        except Exception:
-            return "(masking failed: nothing would be sent to a model)"
+        masked = try_mask(text)
+        return "(masking failed: nothing would be sent to a model)" if masked is None else masked
 
     def get_case(case_id: str) -> Case:
         try:
@@ -281,12 +259,12 @@ def create_app(
                 "system.html", "system",
                 flow=system.flow_rows(config, model_ids),
                 threshold=config.settings.confidence_threshold,
-                unclear_deadline=system.human_duration(config.settings.unclear_deadline),
+                unclear_deadline=human_duration(config.settings.unclear_deadline),
                 reviewer=reviewer,
                 providers=system.provider_rows(config, model_ids, env),
                 classes=system.class_rows(config),
                 rules=system.rule_rows(config),
-                deadlines={name: system.human_duration(cls.deadline) for name, cls in config.classes.items()},
+                deadlines={name: human_duration(cls.deadline) for name, cls in config.classes.items()},
                 templates=system.template_rows(config),
                 allowed_fields=config.settings.allowed_fields,
                 disclosure=sorted(config.settings.ai_disclosure.items()),

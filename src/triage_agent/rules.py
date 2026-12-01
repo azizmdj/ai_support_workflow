@@ -31,10 +31,6 @@ def matched_pattern(rule: Rule, ticket: Ticket, normalized_text: str) -> int | N
     return next((i for i, p in enumerate(rule.patterns) if pattern_matches(p, normalized_text)), None)
 
 
-def rule_matches(rule: Rule, ticket: Ticket, normalized_text: str) -> bool:
-    return matched_pattern(rule, ticket, normalized_text) is not None
-
-
 @dataclass(frozen=True)
 class RuleHit:
     rule: Rule

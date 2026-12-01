@@ -107,6 +107,10 @@ class Config(BaseModel):
     def template(self, template_id: str, lang: str) -> Template | None:
         return self.templates.get((template_id, lang))
 
+    def model_classes(self) -> list[ClassConfig]:
+        """Every class except the built-in unclear: what the model may answer and what a reviewer may pick."""
+        return [c for c in self.classes.values() if c.name != UNCLEAR]
+
 
 class ConfigError(Exception):
     def __init__(self, errors: list[str]):

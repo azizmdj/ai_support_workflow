@@ -28,6 +28,16 @@ class AuditEvent(BaseModel):
     payload: dict[str, Any]
 
 
+_COLUMNS = "id, case_id, ts, actor, event, config_version, payload_json"
+
+
+def _to_event(row: tuple) -> AuditEvent:
+    """One audit table row, in _COLUMNS order, as an AuditEvent."""
+    event_id, case_id, ts, actor, event, config_version, payload_json = row
+    return AuditEvent(id=event_id, case_id=case_id, ts=ts, actor=actor, event=event, config_version=config_version,
+                      payload=json.loads(payload_json))
+
+
 class AuditLog:
     def __init__(self, conn: sqlite3.Connection, config_version: str):
         self.conn = conn
@@ -61,23 +71,13 @@ class AuditLog:
 
     def recent(self, limit: int = 20) -> list[AuditEvent]:
         """The newest rows across all cases, newest first."""
-        rows = self.conn.execute(
-            "SELECT id, case_id, ts, actor, event, config_version, payload_json FROM audit ORDER BY id DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
-        return [
-            AuditEvent(id=r[0], case_id=r[1], ts=r[2], actor=r[3], event=r[4], config_version=r[5], payload=json.loads(r[6]))
-            for r in rows
-        ]
+        rows = self.conn.execute(f"SELECT {_COLUMNS} FROM audit ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [_to_event(row) for row in rows]
 
     def events(self, case_id: str | None = None) -> list[AuditEvent]:
-        query = "SELECT id, case_id, ts, actor, event, config_version, payload_json FROM audit"
-        args: tuple = ()
-        if case_id is not None:
-            query += " WHERE case_id = ?"
-            args = (case_id,)
-        rows = self.conn.execute(query + " ORDER BY id", args).fetchall()
-        return [
-            AuditEvent(id=r[0], case_id=r[1], ts=r[2], actor=r[3], event=r[4], config_version=r[5], payload=json.loads(r[6]))
-            for r in rows
-        ]
+        """Rows for one case, or every row when case_id is None, oldest first."""
+        if case_id is None:
+            rows = self.conn.execute(f"SELECT {_COLUMNS} FROM audit ORDER BY id").fetchall()
+        else:
+            rows = self.conn.execute(f"SELECT {_COLUMNS} FROM audit WHERE case_id = ? ORDER BY id", (case_id,)).fetchall()
+        return [_to_event(row) for row in rows]

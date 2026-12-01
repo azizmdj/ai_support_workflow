@@ -54,6 +54,16 @@ def mask(text: str) -> tuple[str, dict[str, str]]:
     return text, mapping
 
 
+def try_mask(text: str) -> str | None:
+    """The masked text, or None if masking failed for any reason.
+
+    On None the caller must not send or write the text anywhere (fail closed)."""
+    try:
+        return mask(text)[0]
+    except Exception:  # any failure means "not masked", and unmasked text must never leave
+        return None
+
+
 def unmask(text: str, mapping: dict[str, str]) -> str:
     for placeholder, value in mapping.items():
         text = text.replace(placeholder, value)

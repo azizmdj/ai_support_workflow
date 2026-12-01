@@ -82,9 +82,8 @@ class Pipeline:
             self.audit.write(case.id, ACTOR, "held_paused", reason_code="paused")
             return "paused"
 
-        classes = [c for c in self.config.classes.values() if c.name != UNCLEAR]
         try:
-            raw = self.llm.classify(ticket.text, classes)
+            raw = self.llm.classify(ticket.text, self.config.model_classes())
             result = raw if isinstance(raw, ClassifierResult) else ClassifierResult.model_validate(raw)
             # Re-validate even real instances (model_construct could skip checks).
             result = ClassifierResult.model_validate(result.model_dump())

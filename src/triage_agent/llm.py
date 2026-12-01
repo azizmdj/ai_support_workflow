@@ -142,10 +142,9 @@ class LLMClassifier:
         self.model = model
 
     def classify(self, text: str, classes: Sequence[ClassConfig]) -> ClassifierResult:
-        try:
-            masked, _mapping = masking.mask(text)
-        except Exception as exc:
-            raise masking.MaskingError(type(exc).__name__) from None
+        masked = masking.try_mask(text)
+        if masked is None:
+            raise masking.MaskingError("masking failed")
         raw = self.model.complete(build_system_prompt(classes), build_user_prompt(masked))
         return parse_result(raw)
 

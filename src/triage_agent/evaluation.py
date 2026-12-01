@@ -23,7 +23,7 @@ from . import REPO_ROOT
 from .audit import AuditLog
 from .config import UNCLEAR, ClassConfig, Config
 from .llm import MESSAGE_CLOSE, MESSAGE_OPEN, FakeLLM, FallbackChain, LLMClassifier, LLMProvider
-from .masking import mask
+from .masking import try_mask
 from .models import ClassifierResult, Ticket
 from .pipeline import Pipeline
 from .providers import ProviderError, TextModel
@@ -173,7 +173,7 @@ def build_harness(config: Config, provider_ids: str | None = None, env: Mapping[
     payloads: dict[str, list[str]] = {}
     trace: Trace = {}
     current = [""]
-    classes = [c for c in config.classes.values() if c.name != UNCLEAR]
+    classes = config.model_classes()
     entries: list[tuple[str, LLMProvider]] = []
     models: dict[str, str] = {}
     for pid in route:
@@ -666,9 +666,8 @@ def export_corrections(store: SQLiteCaseStore, audit: AuditLog, out: Path = CAND
     for case_id, new_class in latest.items():
         case = store.get(case_id)
         ticket = store.get_ticket(case.ticket_id)
-        try:
-            masked, _ = mask(ticket.text)
-        except Exception:
+        masked = try_mask(ticket.text)
+        if masked is None:
             skipped += 1  # fail closed: an unmasked text is never written
             continue
         lines.append(json.dumps({
