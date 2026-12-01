@@ -1,5 +1,7 @@
 import re
 import socket
+import threading
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -822,3 +824,50 @@ def test_a_case_stuck_in_new_counts_as_open(empty_console):
     assert 'class="primary"' not in card
     # Without a stuck case the Monitor list is unchanged.
     assert all(label != "Not routed yet (new)" for label, _ in monitor.state_counts([]))
+
+
+# --- Refactoring safety net ----------------------------------------------------------------------
+def test_two_concurrent_approvals_send_exactly_one_reply(console):
+    """A double-clicked Approve must never send twice. Sending is slowed down so that, without the
+    console lock, the second request would pass the gate's state check while the first is still sending."""
+    case = next(c for c in console.store.list() if c.state == CaseState.DRAFTED)
+    source = console.app.state.source
+    real_send = source.send_reply
+
+    def slow_send(ticket_id, body):
+        time.sleep(0.2)
+        real_send(ticket_id, body)
+
+    source.send_reply = slow_send
+    barrier = threading.Barrier(2)
+    locations = []
+
+    def approve():
+        barrier.wait()
+        locations.append(console.post(f"/cases/{case.id}/approve", draft_hash=case.draft_hash, body=case.draft))
+
+    threads = [threading.Thread(target=approve) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+    assert len(console.sent) == 1
+    assert console.events(case.id).count("sent") == 1
+    assert sorted(loc.rsplit("msg=", 1)[1] for loc in locations) == ["sent", "stale"]
+
+
+SNAPSHOT_CASES = ("T01", "T04", "T09", "T12", "T14")  # drafted, rule escalation, missing field, unclear, injection
+CASE_SNAPSHOTS = Path(__file__).parent / "snapshots" / "cases"
+AUDIT_TIME = re.compile(r"<td>\d{2}:\d{2}:\d{2}</td>")  # audit rows carry the real clock time; mask it
+
+
+@pytest.mark.parametrize("ticket_id", SNAPSHOT_CASES)
+def test_case_page_matches_snapshot(console, request, ticket_id):
+    """The rendered review page for a seeded case, byte for byte (audit clock times masked).
+    Refactors of the web layer must not change it. Update on purpose with `uv run pytest --update-snapshots`."""
+    html = AUDIT_TIME.sub("<td>hh:mm:ss</td>", console.client.get(f"/cases/case-{ticket_id}").text)
+    path = CASE_SNAPSHOTS / f"{ticket_id}.html"
+    if request.config.getoption("--update-snapshots"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(html, encoding="utf-8", newline="\n")
+    assert path.read_text(encoding="utf-8").replace("\r\n", "\n") == html.replace("\r\n", "\n")

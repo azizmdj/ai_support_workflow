@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support triage console (unofficial demo)</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><strong>Support triage</strong> <span class="tag">Unofficial demo, synthetic data</span></div>
+  <nav class="tabs" aria-label="Pages">
+    <a href="/system" >Setup</a>
+    <a href="/" aria-current="page">Review</a>
+    <a href="/monitor" >Monitor</a>
+  </nav>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" aria-label="Queue">
+    <a class="new" href="/new" >New message</a>
+    <details class="queue" open>
+      <summary>Queue (15)</summary>
+      
+        <details class="lane lane-urgent" open>
+          <summary>Urgent (5)</summary>
+          
+            <ul>
+              
+                
+                <li><a href="/cases/case-T03">T03 · fraud report · 30m late</a></li>
+              
+                
+                <li><a href="/cases/case-T04">T04 · fraud report · due in 23m</a></li>
+              
+                
+                <li><a href="/cases/case-T05">T05 · fraud report · due in 26m</a></li>
+              
+                
+                <li><a href="/cases/case-T06">T06 · complaint · due in 14d</a></li>
+              
+                
+                <li><a href="/cases/case-T07">T07 · complaint · due in 14d</a></li>
+              
+            </ul>
+          
+        </details>
+      
+        <details class="lane lane-ready" open>
+          <summary>Ready to approve (7)</summary>
+          
+            <ul>
+              
+                
+                <li><a href="/cases/case-T08">T08 · card blocked · due in 3h</a></li>
+              
+                
+                <li><a href="/cases/case-T10">T10 · card blocked · due in 3h</a></li>
+              
+                
+                <li><a href="/cases/case-T11">T11 · pending transfer · due in 23h</a></li>
+              
+                
+                <li><a href="/cases/case-T15">T15 · pending transfer · due in 1d</a></li>
+              
+                
+                <li><a href="/cases/case-T02">T02 · fee question · due in 1d</a></li>
+              
+                
+                <li><a href="/cases/case-T01">T01 · fee question · due in 1d</a></li>
+              
+                
+                <li><a href="/cases/case-T14">T14 · general question · due in 2d</a></li>
+              
+            </ul>
+          
+        </details>
+      
+        <details class="lane lane-needs" open>
+          <summary>Needs a person (3)</summary>
+          
+            <ul>
+              
+                
+                <li><a href="/cases/case-T09">T09 · card blocked · due in 3h</a></li>
+              
+                
+                <li class="selected"><a href="/cases/case-T12" aria-current="true">T12 · unclear · due in 23h</a></li>
+              
+                
+                <li><a href="/cases/case-T13">T13 · unclear · due in 23h</a></li>
+              
+            </ul>
+          
+        </details>
+      
+        <details class="lane lane-done">
+          <summary>Done (0)</summary>
+          
+            <p class="empty">None</p>
+          
+        </details>
+      
+    </details>
+    <div class="status">
+      <p>Model: <a href="/system#settings">test model (no real AI)</a></p>
+      <p>Config version <code>40b28e461762</code></p>
+      <form method="post" action="/pause" class="pause is-off">
+        <input type="hidden" name="paused" value="on">
+        <span>Pause: <strong>OFF</strong></span>
+        <button type="submit">Pause</button>
+      </form>
+      <p class="pause-help">Pause stops the AI for new messages: rules still escalate fraud and complaints, everything else goes to Needs a person. Cases already in the queue stay as they are.</p>
+    </div>
+  </aside>
+
+  <main class="main">
+    
+    
+      
+      <article class="card state-needs_person">
+        <h1 class="ticket">T12 <span>· unclear · due in 23h 48m</span></h1>
+        <blockquote class="message" aria-label="Customer message">Hi, it doesn&#39;t work. Please help.</blockquote>
+
+        <section class="ai-box" aria-label="AI decision">
+          <p class="ai-summary"><span class="ai-title">AI decision</span> The AI could not tell which class this is, so a person decides.</p>
+          
+            <p class="ai-facts"><span><span class="k">Predicted class:</span> unclear</span><span><span class="k">Confidence:</span> 0.20, needs 0.70</span><span><span class="k">Answered by:</span> -</span></p>
+          
+          <p class="ai-row"><span class="k">The model saw:</span> Hi, it doesn&#39;t work. Please help.</p><p class="ai-row"><span class="k">Model&#39;s explanation (unverified):</span> no known topic</p>
+          <p class="hint">Masked before the call: IBAN, card, email, phone. Not names or addresses.</p>
+        </section>
+
+        <details class="steps">
+          <summary>How this was decided · model: no usable class (model_unclear)</summary>
+          <ol class="trail" aria-label="Steps of this ticket">
+  
+    
+    <li class="step step-done" >
+      <a class="step-name" href="/system#received">1. Message received</a>
+      <span class="actor">Customer</span>
+      <span class="result">received 2026-11-02 11:48 UTC</span>
+      <span class="status">Status: <strong>Done</strong></span>
+    </li>
+  
+    
+    <li class="step step-done" >
+      <a class="step-name" href="/system#rules">2. Rules</a>
+      <span class="actor">Code</span>
+      <span class="result">no rule matched</span>
+      <span class="status">Status: <strong>Done</strong></span>
+    </li>
+  
+    
+    <li class="step step-done" >
+      <a class="step-name" href="/system#classify">3. Classify</a>
+      <span class="actor">AI</span>
+      <span class="result">unclear 0.20</span>
+      <span class="status">Status: <strong>Done</strong></span>
+    </li>
+  
+    
+    <li class="step step-skipped" >
+      <a class="step-name" href="/system#template">4. Template</a>
+      <span class="actor">Code</span>
+      <span class="result">no draft: class unclear</span>
+      <span class="status">Status: <strong>Skipped</strong></span>
+    </li>
+  
+    
+    <li class="step step-your-turn" aria-current="step">
+      <a class="step-name" href="/system#review">5. Review</a>
+      <span class="actor">Reviewer</span>
+      <span class="result">waiting: pick a class or escalate</span>
+      <span class="status">Status: <strong>Your turn</strong></span>
+    </li>
+  
+    
+    <li class="step step-pending" >
+      <a class="step-name" href="/system#reply">6. Reply</a>
+      <span class="actor">Code</span>
+      <span class="result">not sent yet</span>
+      <span class="status">Status: <strong>Pending</strong></span>
+    </li>
+  
+</ol>
+          <p class="facts">T12 (en) · state <strong>needs_person</strong> ·
+            class <strong>unclear</strong> ·
+            priority normal · team human_queue · due in 23h 48m</p>
+          <h2>What each step saw and produced</h2>
+          <div class="scroll"><table>
+            <thead><tr><th>Step</th><th>Input</th><th>Output</th><th>Config used</th></tr></thead>
+            <tbody>
+              
+                <tr><td>1. Message received</td><td>customer message from the ticket system</td><td>received 2026-11-02 11:48 UTC</td><td>ticket T12, language en</td></tr>
+              
+                <tr><td>2. Rules</td><td>the message text (case and accents ignored)</td><td>no rule matched</td><td>rules.yaml (3 rules)</td></tr>
+              
+                <tr><td>3. Classify</td><td>the masked message: Hi, it doesn&#39;t work. Please help.</td><td>unclear 0.20</td><td>threshold 0.7</td></tr>
+              
+                <tr><td>4. Template</td><td>class unclear, language en, ticket fields</td><td>no draft: class unclear</td><td>risk flag and draft mode in taxonomy.yaml</td></tr>
+              
+                <tr><td>5. Review</td><td>the case, without a draft</td><td>waiting: pick a class or escalate</td><td>approval gate, reviewer rev-test</td></tr>
+              
+                <tr><td>6. Reply</td><td>the approved draft</td><td>not sent yet</td><td>AI-disclosure line (en) from settings.yaml</td></tr>
+              
+            </tbody>
+          </table></div>
+          <p class="hint">The masked message is computed from the stored ticket when this page loads. Names and free-text addresses are not masked.</p>
+          <details>
+            <summary>Audit log (3 rows)</summary>
+            <div class="scroll"><table>
+              <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Event</th><th>Payload</th><th>Config</th></tr></thead>
+              <tbody>
+                
+                  <tr>
+                    <td>hh:mm:ss</td><td>pipeline</td><td>received</td>
+                    <td><code>lang=en, ticket_id=T12</code></td>
+                    <td><code>40b28e461762</code></td>
+                  </tr>
+                
+                  <tr>
+                    <td>hh:mm:ss</td><td>pipeline</td><td>classified</td>
+                    <td><code>class=unclear, confidence=0.2, reason_code=model_unclear, subtype=None</code></td>
+                    <td><code>40b28e461762</code></td>
+                  </tr>
+                
+                  <tr>
+                    <td>hh:mm:ss</td><td>pipeline</td><td>routed</td>
+                    <td><code>class=unclear, reason_code=no_draft_class, state=needs_person, team=human_queue</code></td>
+                    <td><code>40b28e461762</code></td>
+                  </tr>
+                
+              </tbody>
+            </table></div>
+          </details>
+        </details>
+
+        
+          <p class="note">No draft. Pick the right class to create one.</p>
+          <form method="post" action="/cases/case-T12/class" class="inline act">
+            <label for="set_class">Class:</label>
+            <select id="set_class" name="new_class" required><option value="" disabled selected>Choose a class...</option><option value="fraud_report">fraud_report (locked, escalates)</option><option value="complaint">complaint (locked, escalates)</option><option value="card_blocked">card_blocked</option><option value="pending_transfer">pending_transfer</option><option value="fee_question">fee_question</option><option value="general_question">general_question</option></select>
+            <button type="submit" class="primary">Set class and draft</button>
+          </form>
+        
+
+        
+          <details class="secondary">
+            <summary>Change class or escalate</summary>
+            
+            
+              <form method="post" action="/cases/case-T12/escalate" class="inline">
+                <button type="submit">Escalate to a person</button>
+              </form>
+            
+          </details>
+        
+      </article>
+    
+  </main>
+</div>
+
+</body>
+</html>

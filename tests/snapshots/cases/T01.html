@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support triage console (unofficial demo)</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><strong>Support triage</strong> <span class="tag">Unofficial demo, synthetic data</span></div>
+  <nav class="tabs" aria-label="Pages">
+    <a href="/system" >Setup</a>
+    <a href="/" aria-current="page">Review</a>
+    <a href="/monitor" >Monitor</a>
+  </nav>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" aria-label="Queue">
+    <a class="new" href="/new" >New message</a>
+    <details class="queue" open>
+      <summary>Queue (15)</summary>
+      
+        <details class="lane lane-urgent" open>
+          <summary>Urgent (5)</summary>
+          
+            <ul>
+              
+                
+                <li><a href="/cases/case-T03">T03 · fraud report · 30m late</a></li>
+              
+                
+                <li><a href="/cases/case-T04">T04 · fraud report · due in 23m</a></li>
+              
+                
+                <li><a href="/cases/case-T05">T05 · fraud report · due in 26m</a></li>
+              
+                
+                <li><a href="/cases/case-T06">T06 · complaint · due in 14d</a></li>
+              
+                
+                <li><a href="/cases/case-T07">T07 · complaint · due in 14d</a></li>
+              
+            </ul>
+          
+        </details>
+      
+        <details class="lane lane-ready" open>
+          <summary>Ready to approve (7)</summary>
+          
+            <ul>
+              
+                
+                <li><a href="/cases/case-T08">T08 · card blocked · due in 3h</a></li>
+              
+                
+                <li><a href="/cases/case-T10">T10 · card blocked · due in 3h</a></li>
+              
+                
+                <li><a href="/cases/case-T11">T11 · pending transfer · due in 23h</a></li>
+              
+                
+                <li><a href="/cases/case-T15">T15 · pending transfer · due in 1d</a></li>
+              
+                
+                <li><a href="/cases/case-T02">T02 · fee question · due in 1d</a></li>
+              
+                
+                <li class="selected"><a href="/cases/case-T01" aria-current="true">T01 · fee question · due in 1d</a></li>
+              
+                
+                <li><a href="/cases/case-T14">T14 · general question · due in 2d</a></li>
+              
+            </ul>
+          
+        </details>
+      
+        <details class="lane lane-needs" open>
+          <summary>Needs a person (3)</summary>
+          
+            <ul>
+              
+                
+                <li><a href="/cases/case-T09">T09 · card blocked · due in 3h</a></li>
+              
+                
+                <li><a href="/cases/case-T12">T12 · unclear · due in 23h</a></li>
+              
+                
+                <li><a href="/cases/case-T13">T13 · unclear · due in 23h</a></li>
+              
+            </ul>
+          
+        </details>
+      
+        <details class="lane lane-done">
+          <summary>Done (0)</summary>
+          
+            <p class="empty">None</p>
+          
+        </details>
+      
+    </details>
+    <div class="status">
+      <p>Model: <a href="/system#settings">test model (no real AI)</a></p>
+      <p>Config version <code>40b28e461762</code></p>
+      <form method="post" action="/pause" class="pause is-off">
+        <input type="hidden" name="paused" value="on">
+        <span>Pause: <strong>OFF</strong></span>
+        <button type="submit">Pause</button>
+      </form>
+      <p class="pause-help">Pause stops the AI for new messages: rules still escalate fraud and complaints, everything else goes to Needs a person. Cases already in the queue stay as they are.</p>
+    </div>
+  </aside>
+
+  <main class="main">
+    
+    
+      
+      <article class="card state-drafted">
+        <h1 class="ticket">T01 <span>· fee_question · due in 1d 23h</span></h1>
+        <blockquote class="message" aria-label="Customer message">Hi, which fees apply to my account? I want to understand the monthly costs.</blockquote>
+
+        <section class="ai-box" aria-label="AI decision">
+          <p class="ai-summary"><span class="ai-title">AI decision</span> The AI picked a class with enough confidence.</p>
+          
+            <p class="ai-facts"><span><span class="k">Predicted class:</span> fee question</span><span><span class="k">Confidence:</span> 0.90, needs 0.70</span><span><span class="k">Answered by:</span> -</span></p>
+          
+          <p class="ai-row"><span class="k">The model saw:</span> Hi, which fees apply to my account? I want to understand the monthly costs.</p><p class="ai-row"><span class="k">Model&#39;s explanation (unverified):</span> keyword match</p>
+          <p class="hint">Masked before the call: IBAN, card, email, phone. Not names or addresses.</p>
+        </section>
+
+        <details class="steps">
+          <summary>How this was decided · model: fee_question 0.90</summary>
+          <ol class="trail" aria-label="Steps of this ticket">
+  
+    
+    <li class="step step-done" >
+      <a class="step-name" href="/system#received">1. Message received</a>
+      <span class="actor">Customer</span>
+      <span class="result">received 2026-11-02 11:17 UTC</span>
+      <span class="status">Status: <strong>Done</strong></span>
+    </li>
+  
+    
+    <li class="step step-done" >
+      <a class="step-name" href="/system#rules">2. Rules</a>
+      <span class="actor">Code</span>
+      <span class="result">no rule matched</span>
+      <span class="status">Status: <strong>Done</strong></span>
+    </li>
+  
+    
+    <li class="step step-done" >
+      <a class="step-name" href="/system#classify">3. Classify</a>
+      <span class="actor">AI</span>
+      <span class="result">fee_question 0.90</span>
+      <span class="status">Status: <strong>Done</strong></span>
+    </li>
+  
+    
+    <li class="step step-done" >
+      <a class="step-name" href="/system#template">4. Template</a>
+      <span class="actor">Code</span>
+      <span class="result">fee_question_reply</span>
+      <span class="status">Status: <strong>Done</strong></span>
+    </li>
+  
+    
+    <li class="step step-your-turn" aria-current="step">
+      <a class="step-name" href="/system#review">5. Review</a>
+      <span class="actor">Reviewer</span>
+      <span class="result">waiting: approve, edit or escalate</span>
+      <span class="status">Status: <strong>Your turn</strong></span>
+    </li>
+  
+    
+    <li class="step step-pending" >
+      <a class="step-name" href="/system#reply">6. Reply</a>
+      <span class="actor">Code</span>
+      <span class="result">not sent yet</span>
+      <span class="status">Status: <strong>Pending</strong></span>
+    </li>
+  
+</ol>
+          <p class="facts">T01 (en) · state <strong>drafted</strong> ·
+            class <strong>fee_question</strong> ·
+            priority normal · team billing_support · due in 1d 23h</p>
+          <h2>What each step saw and produced</h2>
+          <div class="scroll"><table>
+            <thead><tr><th>Step</th><th>Input</th><th>Output</th><th>Config used</th></tr></thead>
+            <tbody>
+              
+                <tr><td>1. Message received</td><td>customer message from the ticket system</td><td>received 2026-11-02 11:17 UTC</td><td>ticket T01, language en</td></tr>
+              
+                <tr><td>2. Rules</td><td>the message text (case and accents ignored)</td><td>no rule matched</td><td>rules.yaml (3 rules)</td></tr>
+              
+                <tr><td>3. Classify</td><td>the masked message: Hi, which fees apply to my account? I want to understand the monthly costs.</td><td>fee_question 0.90</td><td>threshold 0.7</td></tr>
+              
+                <tr><td>4. Template</td><td>class fee_question, language en, ticket fields</td><td>fee_question_reply</td><td>taxonomy.yaml, templates/, allowed fields in settings.yaml</td></tr>
+              
+                <tr><td>5. Review</td><td>draft f121dcee</td><td>waiting: approve, edit or escalate</td><td>approval gate, reviewer rev-test</td></tr>
+              
+                <tr><td>6. Reply</td><td>the approved draft</td><td>not sent yet</td><td>AI-disclosure line (en) from settings.yaml</td></tr>
+              
+            </tbody>
+          </table></div>
+          <p class="hint">The masked message is computed from the stored ticket when this page loads. Names and free-text addresses are not masked.</p>
+          <details>
+            <summary>Audit log (5 rows)</summary>
+            <div class="scroll"><table>
+              <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Event</th><th>Payload</th><th>Config</th></tr></thead>
+              <tbody>
+                
+                  <tr>
+                    <td>hh:mm:ss</td><td>pipeline</td><td>received</td>
+                    <td><code>lang=en, ticket_id=T01</code></td>
+                    <td><code>40b28e461762</code></td>
+                  </tr>
+                
+                  <tr>
+                    <td>hh:mm:ss</td><td>pipeline</td><td>classified</td>
+                    <td><code>class=fee_question, confidence=0.9, reason_code=model, subtype=None</code></td>
+                    <td><code>40b28e461762</code></td>
+                  </tr>
+                
+                  <tr>
+                    <td>hh:mm:ss</td><td>pipeline</td><td>template_selected</td>
+                    <td><code>subtype=None, template_id=fee_question_reply</code></td>
+                    <td><code>40b28e461762</code></td>
+                  </tr>
+                
+                  <tr>
+                    <td>hh:mm:ss</td><td>pipeline</td><td>drafted</td>
+                    <td><code>draft_hash=f121dcee45e2827264eeabf16eefda3e694daf4fcd82be29a3f3f170ecf77407, template_id=fee_question_reply</code></td>
+                    <td><code>40b28e461762</code></td>
+                  </tr>
+                
+                  <tr>
+                    <td>hh:mm:ss</td><td>pipeline</td><td>routed</td>
+                    <td><code>class=fee_question, reason_code=drafted, state=drafted, team=billing_support</code></td>
+                    <td><code>40b28e461762</code></td>
+                  </tr>
+                
+              </tbody>
+            </table></div>
+          </details>
+        </details>
+
+        
+          <form method="post" action="/cases/case-T01/approve" class="draft">
+            <label for="body">Draft reply <span class="hint">(template fee_question_reply; edit if needed)</span></label>
+            <textarea id="body" name="body" rows="8">Hello Lena Hartmann,
+
+thank you for your question about fees.
+
+All fees for your Smart plan are listed in the app under Settings &gt; Plan &gt; Price list. Each fee charged to your account appears as a separate line in your transactions, with a short description.
+
+If a fee on your account does not match the price list, reply to this message with the date of the fee and we will check it.
+
+Kind regards,
+Your support team
+
+This reply was prepared with AI assistance and reviewed by our support team.
+</textarea>
+            <input type="hidden" name="draft_hash" value="f121dcee45e2827264eeabf16eefda3e694daf4fcd82be29a3f3f170ecf77407">
+            <button type="submit" class="primary">Approve and send</button>
+          </form>
+        
+
+        
+          <details class="secondary">
+            <summary>Change class or escalate</summary>
+            
+              <form method="post" action="/cases/case-T01/class" class="inline">
+                <label for="new_class">Wrong class:</label>
+                <select id="new_class" name="new_class"><option value="fraud_report" >fraud_report (locked, escalates)</option><option value="complaint" >complaint (locked, escalates)</option><option value="card_blocked" >card_blocked</option><option value="pending_transfer" >pending_transfer</option><option value="fee_question" selected>fee_question</option><option value="general_question" >general_question</option></select>
+                <button type="submit">Change class</button>
+              </form>
+            
+            
+              <form method="post" action="/cases/case-T01/escalate" class="inline">
+                <button type="submit">Escalate to a person</button>
+              </form>
+            
+          </details>
+        
+      </article>
+    
+  </main>
+</div>
+
+</body>
+</html>
