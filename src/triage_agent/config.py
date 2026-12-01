@@ -196,8 +196,8 @@ def _load_models(path: Path, errors: list[str]) -> ModelsConfig:
 
 
 def load_config(pack_dir: Path) -> Config:
+    """Load and validate a pack. Every problem found is reported at once in one ConfigError."""
     pack_dir = Path(pack_dir)
-    errors: list[str] = []
     try:
         raw_classes = _read_yaml(pack_dir / "taxonomy.yaml")["classes"]
         raw_rules = _read_yaml(pack_dir / "rules.yaml")["rules"]
@@ -207,82 +207,12 @@ def load_config(pack_dir: Path) -> Config:
     except (OSError, KeyError, TypeError, yaml.YAMLError, ValidationError) as exc:
         raise ConfigError([f"cannot parse pack: {exc}"]) from exc
 
-    classes: dict[str, ClassConfig] = {}
-    for cls in class_list:
-        if cls.name in classes or cls.name == UNCLEAR:
-            errors.append(f"duplicate class name {cls.name!r}")
-        classes[cls.name] = cls
-    try:
-        classes[UNCLEAR] = _unclear_class(settings)
-    except ValidationError as exc:
-        errors.append(f"bad unclear settings: {exc}")
-
-    for cls in classes.values():
-        try:
-            parse_duration(cls.deadline)
-        except ValueError as exc:
-            errors.append(f"class {cls.name}: {exc}")
-        if cls.locked and cls.draft_mode != "none":
-            errors.append(f"class {cls.name} is locked but draft_mode is {cls.draft_mode!r}")
-        if cls.draft_mode == "template":
-            if not cls.templates:
-                errors.append(f"class {cls.name} drafts but lists no templates")
-            elif sum(t.default for t in cls.templates) != 1:
-                errors.append(f"class {cls.name} needs exactly one default template")
-            for ref in cls.templates:
-                if ref.when is not None and ref.when not in cls.subtypes:
-                    errors.append(f"class {cls.name}: template {ref.id} uses unknown subtype {ref.when!r}")
-
-    rule_ids: set[str] = set()
-    for rule in rules:
-        if rule.id in rule_ids:
-            errors.append(f"duplicate rule id {rule.id!r}")
-        rule_ids.add(rule.id)
-        target = classes.get(rule.force_class)
-        if target is None or rule.force_class == UNCLEAR:
-            errors.append(f"rule {rule.id}: unknown class {rule.force_class!r}")
-        for pattern in rule.patterns:
-            if pattern.startswith("re:"):
-                try:
-                    re.compile(pattern[3:])
-                except re.error as exc:
-                    errors.append(f"rule {rule.id}: bad regex {pattern!r}: {exc}")
-
-    # Templates: every referenced id needs a file; every file must belong to a declared class/id.
-    referenced = {ref.id: cls.name for cls in classes.values() for ref in cls.templates}
-    allowed = set(settings.allowed_fields)
-    templates: dict[tuple[str, str], Template] = {}
-    for path in sorted((pack_dir / "templates").glob("*/*.md")):
-        try:
-            tpl = parse_template(path)
-        except TemplateFormatError as exc:
-            errors.append(str(exc))
-            continue
-        where = path.relative_to(pack_dir).as_posix()
-        if tpl.id != path.stem or tpl.lang != path.parent.name:
-            errors.append(f"{where}: front-matter id/lang does not match file location")
-        if tpl.class_name not in classes:
-            errors.append(f"{where}: unknown class {tpl.class_name!r}")
-        if tpl.id not in referenced:
-            errors.append(f"{where}: unknown template id {tpl.id!r} (not in taxonomy)")
-        elif referenced[tpl.id] != tpl.class_name:
-            errors.append(f"{where}: class {tpl.class_name!r} does not match taxonomy {referenced[tpl.id]!r}")
-        if not tpl.synthetic:
-            errors.append(f"{where}: must be marked synthetic: true")
-        if not set(tpl.required_fields) <= allowed:
-            errors.append(f"{where}: required_fields not in allowed_fields: {sorted(set(tpl.required_fields) - allowed)}")
-        if not tpl.placeholders() <= set(tpl.required_fields):
-            errors.append(f"{where}: placeholders not declared in required_fields")
-        if tpl.lang not in settings.ai_disclosure:
-            errors.append(f"{where}: no ai_disclosure line for language {tpl.lang!r}")
-        templates[(tpl.id, tpl.lang)] = tpl
-    present_ids = {tid for tid, _ in templates}
-    for tid, cname in referenced.items():
-        if tid not in present_ids:
-            errors.append(f"class {cname}: missing template file for {tid!r}")
-
+    errors: list[str] = []
+    classes = _collect_classes(class_list, settings, errors)
+    _check_classes(classes, errors)
+    _check_rules(rules, classes, errors)
+    templates = _load_templates(pack_dir, classes, settings, errors)
     models = _load_models(pack_dir / "models.yaml", errors)
-
     if errors:
         raise ConfigError(errors)
     return Config(
@@ -293,6 +223,102 @@ def load_config(pack_dir: Path) -> Config:
         version=config_version(pack_dir),
         models=models,
     )
+
+
+def _collect_classes(class_list: list[ClassConfig], settings: Settings, errors: list[str]) -> dict[str, ClassConfig]:
+    """The taxonomy's classes by name, plus the built-in unclear class. Names must be unique."""
+    classes: dict[str, ClassConfig] = {}
+    for cls in class_list:
+        if cls.name in classes or cls.name == UNCLEAR:
+            errors.append(f"duplicate class name {cls.name!r}")
+        classes[cls.name] = cls
+    try:
+        classes[UNCLEAR] = _unclear_class(settings)
+    except ValidationError as exc:
+        errors.append(f"bad unclear settings: {exc}")
+    return classes
+
+
+def _check_classes(classes: dict[str, ClassConfig], errors: list[str]) -> None:
+    """Deadlines parse, a locked class never drafts, and a drafting class has one default template."""
+    for cls in classes.values():
+        try:
+            parse_duration(cls.deadline)
+        except ValueError as exc:
+            errors.append(f"class {cls.name}: {exc}")
+        if cls.locked and cls.draft_mode != "none":
+            errors.append(f"class {cls.name} is locked but draft_mode is {cls.draft_mode!r}")
+        if cls.draft_mode != "template":
+            continue
+        if not cls.templates:
+            errors.append(f"class {cls.name} drafts but lists no templates")
+        elif sum(t.default for t in cls.templates) != 1:
+            errors.append(f"class {cls.name} needs exactly one default template")
+        for ref in cls.templates:
+            if ref.when is not None and ref.when not in cls.subtypes:
+                errors.append(f"class {cls.name}: template {ref.id} uses unknown subtype {ref.when!r}")
+
+
+def _check_rules(rules: list[Rule], classes: dict[str, ClassConfig], errors: list[str]) -> None:
+    """Rule ids are unique, each rule targets a real class (never unclear), and every regex compiles."""
+    rule_ids: set[str] = set()
+    for rule in rules:
+        if rule.id in rule_ids:
+            errors.append(f"duplicate rule id {rule.id!r}")
+        rule_ids.add(rule.id)
+        if rule.force_class not in classes or rule.force_class == UNCLEAR:
+            errors.append(f"rule {rule.id}: unknown class {rule.force_class!r}")
+        for pattern in rule.patterns:
+            if not pattern.startswith("re:"):
+                continue
+            try:
+                re.compile(pattern[3:])
+            except re.error as exc:
+                errors.append(f"rule {rule.id}: bad regex {pattern!r}: {exc}")
+
+
+def _load_templates(pack_dir: Path, classes: dict[str, ClassConfig], settings: Settings,
+                    errors: list[str]) -> dict[tuple[str, str], Template]:
+    """Every templates/<lang>/<id>.md file, keyed by (id, lang).
+    Every template the taxonomy references needs a file, and every file must belong to a declared class and id."""
+    referenced = {ref.id: cls.name for cls in classes.values() for ref in cls.templates}
+    templates: dict[tuple[str, str], Template] = {}
+    for path in sorted((pack_dir / "templates").glob("*/*.md")):
+        try:
+            tpl = parse_template(path)
+        except TemplateFormatError as exc:
+            errors.append(str(exc))
+            continue
+        _check_template(tpl, path.relative_to(pack_dir), classes, referenced, settings, errors)
+        templates[(tpl.id, tpl.lang)] = tpl
+    present_ids = {tid for tid, _ in templates}
+    for tid, class_name in referenced.items():
+        if tid not in present_ids:
+            errors.append(f"class {class_name}: missing template file for {tid!r}")
+    return templates
+
+
+def _check_template(tpl: Template, relative_path: Path, classes: dict[str, ClassConfig], referenced: dict[str, str],
+                    settings: Settings, errors: list[str]) -> None:
+    """One template file: location, class, taxonomy reference, synthetic flag, fields and AI-disclosure line."""
+    where = relative_path.as_posix()
+    if tpl.id != relative_path.stem or tpl.lang != relative_path.parent.name:
+        errors.append(f"{where}: front-matter id/lang does not match file location")
+    if tpl.class_name not in classes:
+        errors.append(f"{where}: unknown class {tpl.class_name!r}")
+    if tpl.id not in referenced:
+        errors.append(f"{where}: unknown template id {tpl.id!r} (not in taxonomy)")
+    elif referenced[tpl.id] != tpl.class_name:
+        errors.append(f"{where}: class {tpl.class_name!r} does not match taxonomy {referenced[tpl.id]!r}")
+    if not tpl.synthetic:
+        errors.append(f"{where}: must be marked synthetic: true")
+    allowed = set(settings.allowed_fields)
+    if not set(tpl.required_fields) <= allowed:
+        errors.append(f"{where}: required_fields not in allowed_fields: {sorted(set(tpl.required_fields) - allowed)}")
+    if not tpl.placeholders() <= set(tpl.required_fields):
+        errors.append(f"{where}: placeholders not declared in required_fields")
+    if tpl.lang not in settings.ai_disclosure:
+        errors.append(f"{where}: no ai_disclosure line for language {tpl.lang!r}")
 
 
 def load_scenarios(pack_dir: Path) -> list[Scenario]:
