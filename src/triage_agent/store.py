@@ -23,9 +23,11 @@ class CaseNotFound(KeyError):
     pass
 
 
-def connect(path: str | Path = ":memory:") -> sqlite3.Connection:
-    # The web server uses this connection from worker threads; callers serialize access with a lock.
-    return sqlite3.connect(str(path), check_same_thread=False)
+def connect(path: str | Path | None = None) -> sqlite3.Connection:
+    """Open the case database; None means an in-memory database.
+
+    The web server uses this connection from worker threads; callers serialize access with a lock."""
+    return sqlite3.connect(":memory:" if path is None else str(path), check_same_thread=False)
 
 
 class SQLiteCaseStore:

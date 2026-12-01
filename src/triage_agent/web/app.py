@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import threading
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +30,7 @@ from ..masking import mask
 from ..models import FINAL_STATES, Case, CaseState, Ticket, normalize_newlines
 from ..pipeline import DuplicateTicket, Pipeline
 from ..providers.registry import build_llm
+from ..runtime import load_runtime
 from ..store import CaseNotFound, SQLiteCaseStore, connect
 from ..ticket_source import MockTicketSource, load_tickets
 from . import monitor, system
@@ -139,18 +140,26 @@ def create_app(
     seed_tickets: Path | None = DEFAULT_TICKETS,
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     eval_results: Path = REPO_ROOT / "eval" / "results",
+    env: Mapping[str, str] | None = None,
 ) -> FastAPI:
+    """Arguments left as None come from the environment (TRIAGE_DB, TRIAGE_REVIEWER, the provider chain)."""
+    if env is None:
+        env = os.environ
+    runtime = load_runtime(env)
     config = load_config(pack)
     scenarios = {s.id: s for s in load_scenarios(pack)}
-    llm = llm or build_llm(config)  # fails at startup with a clear message if a key variable is unset
-    conn = connect(db_path or os.environ.get("TRIAGE_DB", ":memory:"))  # opened after everything that can fail
+    if llm is None:
+        llm = build_llm(config, env)  # fails at startup with a clear message if a key variable is unset
+    if db_path is None:
+        db_path = runtime.db_path
+    conn = connect(db_path)  # opened after everything that can fail
     store, audit = SQLiteCaseStore(conn), AuditLog(conn, config.version)
     source = MockTicketSource([])
     model_ids = llm.ids if isinstance(llm, FallbackChain) else [type(llm).__name__]
     model_label = ", then ".join(system.provider_label(config, pid) for pid in model_ids)
     pipeline = Pipeline(config, llm, store, audit)
     gate = Gate(store, audit, source, config)
-    reviewer = reviewer_id or os.environ.get("TRIAGE_REVIEWER", "demo-reviewer")
+    reviewer = runtime.reviewer_id if reviewer_id is None else reviewer_id
     lock = threading.Lock()  # one SQLite connection, used by one request at a time
     rotation = {name: 0 for name in scenarios}
     languages = sorted(config.settings.ai_disclosure, key=lambda lang: (lang != "en", lang))  # en first: default
@@ -170,7 +179,7 @@ def create_app(
         yield
         conn.close()
 
-    env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True)
+    jinja = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True)
     app = FastAPI(title="Support triage console (unofficial demo)", docs_url=None, redoc_url=None, openapi_url=None,
                   lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
@@ -206,7 +215,7 @@ def create_app(
         header = dict(page=name, model_label=model_label, config_version=config.version, paused=store.is_paused(),
                       banner=MESSAGES.get(msg or ""),
                       banner_is_error=msg in {"stale", "error", "invalid_message", "duplicate"})
-        return HTMLResponse(env.get_template(template).render(**header, **context))
+        return HTMLResponse(jinja.get_template(template).render(**header, **context))
 
     trail_context = dict(threshold=config.settings.confidence_threshold, rule_count=len(config.rules),
                          providers={pid: system.model_summary(config, pid) for pid in model_ids},
@@ -274,7 +283,7 @@ def create_app(
                 threshold=config.settings.confidence_threshold,
                 unclear_deadline=system.human_duration(config.settings.unclear_deadline),
                 reviewer=reviewer,
-                providers=system.provider_rows(config, model_ids, os.environ),
+                providers=system.provider_rows(config, model_ids, env),
                 classes=system.class_rows(config),
                 rules=system.rule_rows(config),
                 deadlines={name: system.human_duration(cls.deadline) for name, cls in config.classes.items()},

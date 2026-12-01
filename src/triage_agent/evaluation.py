@@ -28,6 +28,7 @@ from .models import ClassifierResult, Ticket
 from .pipeline import Pipeline
 from .providers import ProviderError, TextModel
 from .providers.registry import active_route, build_provider
+from .runtime import load_runtime, parse_route
 from .store import SQLiteCaseStore, connect
 from .ticket_source import MockTicketSource
 
@@ -165,10 +166,10 @@ class Harness:
 def build_harness(config: Config, provider_ids: str | None = None, env: Mapping[str, str] | None = None,
                   transport=None) -> Harness:
     """The provider chain for an eval run, with every TextModel wrapped in a recorder."""
-    env = dict(os.environ if env is None else env)
-    if provider_ids:
-        env["TRIAGE_PROVIDER"] = provider_ids
-    route = active_route(config, env)
+    if env is None:
+        env = os.environ
+    override = parse_route(provider_ids) if provider_ids else load_runtime(env).provider_route
+    route = active_route(config, override)
     payloads: dict[str, list[str]] = {}
     trace: Trace = {}
     current = [""]

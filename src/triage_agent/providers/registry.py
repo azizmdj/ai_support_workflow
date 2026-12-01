@@ -3,23 +3,22 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import httpx
 
 from ..config import Config, ConfigError, ProviderConfig
 from ..llm import FakeLLM, FallbackChain, LLMClassifier, LLMProvider
+from ..runtime import PROVIDER_ENV, load_runtime
 from . import anthropic, openai_compatible
 
-ENV_OVERRIDE = "TRIAGE_PROVIDER"
 
-
-def active_route(config: Config, env: Mapping[str, str]) -> list[str]:
-    override = env.get(ENV_OVERRIDE, "").strip()
-    route = [p.strip() for p in override.split(",") if p.strip()] if override else config.models.default_route
+def active_route(config: Config, override: Sequence[str] | None = None) -> list[str]:
+    """The provider chain: the override (TRIAGE_PROVIDER or --provider) if given, else routing.default."""
+    route = list(override) if override else config.models.default_route
     unknown = [pid for pid in route if pid not in config.models.providers]
     if unknown:
-        source = ENV_OVERRIDE if override else "routing.default"
+        source = PROVIDER_ENV if override else "routing.default"
         raise ConfigError([f"{source}: unknown provider id(s) {unknown}"])
     return route
 
@@ -67,6 +66,7 @@ def build_provider(
 def build_llm(
     config: Config, env: Mapping[str, str] | None = None, transport: httpx.BaseTransport | None = None
 ) -> FallbackChain:
-    env = os.environ if env is None else env
-    route = active_route(config, env)
+    if env is None:
+        env = os.environ
+    route = active_route(config, load_runtime(env).provider_route)
     return FallbackChain([(pid, build_provider(config.models.providers[pid], env, transport)) for pid in route])
