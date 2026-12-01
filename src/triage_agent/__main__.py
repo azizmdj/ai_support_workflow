@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from contextlib import closing
 from pathlib import Path
 
 from . import DEFAULT_PACK, evaluation
@@ -98,9 +99,9 @@ def export_corrections_command(db: str | None, out: Path | None) -> int:
     if not db or db == ":memory:" or not Path(db).is_file():
         print("export-corrections needs an existing SQLite case store: pass --db or set TRIAGE_DB", file=sys.stderr)
         return 2
-    conn = connect(db)
     path = out or evaluation.CANDIDATES_PATH
-    written, skipped = evaluation.export_corrections(SQLiteCaseStore(conn), AuditLog(conn, "export"), path)
+    with closing(connect(db)) as conn:
+        written, skipped = evaluation.export_corrections(SQLiteCaseStore(conn), AuditLog(conn, "export"), path)
     print(f"{written} corrected case(s) written to {path} for human review"
           + (f"; {skipped} skipped because masking failed" if skipped else ""))
     return 0

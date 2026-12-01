@@ -15,6 +15,7 @@ from triage_agent.models import Ticket
 from triage_agent.pipeline import Pipeline
 from triage_agent.store import SQLiteCaseStore, connect
 from triage_agent.ticket_source import MockTicketSource, load_tickets
+from triage_agent.web.app import create_app
 
 
 # --- No network: opening any new socket or connection fails for the whole test session. -------
@@ -104,13 +105,38 @@ class Env:
     def events(self, case_id=None):
         return [e.event for e in self.audit.events(case_id)]
 
+    def close(self):
+        self.conn.close()
+
 
 @pytest.fixture
 def make_env(config):
-    def _make(llm=None, cfg=None, tickets=()):
-        return Env(cfg or config, llm, tickets)
+    """Build a pipeline + gate environment on its own in-memory database; closed when the test ends."""
+    envs = []
 
-    return _make
+    def _make(llm=None, cfg=None, tickets=()):
+        env = Env(cfg or config, llm, tickets)
+        envs.append(env)
+        return env
+
+    yield _make
+    for env in envs:
+        env.close()
+
+
+@pytest.fixture
+def make_app():
+    """Build a console app for one test; its database is closed when the test ends."""
+    apps = []
+
+    def _make(**kwargs):
+        app = create_app(**kwargs)
+        apps.append(app)
+        return app
+
+    yield _make
+    for app in apps:
+        app.state.store.conn.close()
 
 
 def ticket(text, *, id="X1", language="en", metadata=None, received_at=None) -> Ticket:

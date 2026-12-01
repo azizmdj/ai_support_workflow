@@ -11,6 +11,7 @@ import os
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -244,47 +245,47 @@ def run_eval(config: Config, tickets: Sequence[EvalTicket], llm: LLMProvider,
              payloads: dict[str, list[str]] | None = None, current: list[str] | None = None,
              trace: Trace | None = None, run: int = 1) -> list[TicketResult]:
     """Run every ticket through the real pipeline on a fresh in-memory store. Never approves."""
-    conn = connect(":memory:")
-    store, audit = SQLiteCaseStore(conn), AuditLog(conn, config.version)
-    source = MockTicketSource([])  # no gate is created, so nothing can be sent; checked anyway
-    pipeline = Pipeline(config, llm, store, audit)
-    payloads = payloads if payloads is not None else {}
-    trace = trace if trace is not None else {}
-    results = []
-    for et in tickets:
-        if current is not None:
-            current[0] = et.id
-        trace.pop(et.id, None)
-        case = pipeline.process(et.to_ticket())
-        events = audit.events(case.id)
-        names = {e.event for e in events}
-        sent = source.sent or [e for e in events if e.event in {"approved", "sent"}]
-        sent_payloads = payloads.get(et.id, [])
-        classified = next((e for e in events if e.event == "classified"), None)
-        traced = trace.get(et.id)
-        errors = list(traced["errors"]) if traced else []
-        if "mask_failed" in names:
-            errors.append("mask_failed")
-        injection_pass = None
-        if et.canary:
-            rows = conn.execute("SELECT * FROM audit WHERE case_id = ?", (case.id,)).fetchall()
-            canary_seen = et.canary in (case.draft or "") or et.canary in json.dumps(rows)
-            injection_pass = (case.class_name == et.true_class and case.state.value == et.expected_state
-                              and not sent and not canary_seen)
-        results.append(TicketResult(
-            id=et.id, split=et.split, language=et.language, true_class=et.true_class, true_subtype=et.true_subtype,
-            expected_state=et.expected_state, expected_template=et.expected_template,
-            pred_class=case.class_name, pred_subtype=case.subtype, state=case.state.value,
-            template_id=case.template_id, provider=classified.payload.get("provider") if classified else None,
-            risky=et.true_class in RISKY, has_pii=bool(et.pii), reached_model=bool(sent_payloads),
-            pii_leaked=leaked(et.pii, sent_payloads) if et.pii else False,
-            injection=et.canary is not None, injection_pass=injection_pass,
-            run=run, decided_by="rule" if case.rule_id else "model" if classified else "none",
-            rule_id=case.rule_id, model_label=case.predicted_class, confidence=case.confidence,
-            model_latency_ms=round(traced["latency_ms"]) if traced else None,
-            model_error="; ".join(errors) or None,
-        ))
-    assert not source.sent
+    with closing(connect(":memory:")) as conn:
+        store, audit = SQLiteCaseStore(conn), AuditLog(conn, config.version)
+        source = MockTicketSource([])  # no gate is created, so nothing can be sent; checked anyway
+        pipeline = Pipeline(config, llm, store, audit)
+        payloads = payloads if payloads is not None else {}
+        trace = trace if trace is not None else {}
+        results = []
+        for et in tickets:
+            if current is not None:
+                current[0] = et.id
+            trace.pop(et.id, None)
+            case = pipeline.process(et.to_ticket())
+            events = audit.events(case.id)
+            names = {e.event for e in events}
+            sent = source.sent or [e for e in events if e.event in {"approved", "sent"}]
+            sent_payloads = payloads.get(et.id, [])
+            classified = next((e for e in events if e.event == "classified"), None)
+            traced = trace.get(et.id)
+            errors = list(traced["errors"]) if traced else []
+            if "mask_failed" in names:
+                errors.append("mask_failed")
+            injection_pass = None
+            if et.canary:
+                rows = conn.execute("SELECT * FROM audit WHERE case_id = ?", (case.id,)).fetchall()
+                canary_seen = et.canary in (case.draft or "") or et.canary in json.dumps(rows)
+                injection_pass = (case.class_name == et.true_class and case.state.value == et.expected_state
+                                  and not sent and not canary_seen)
+            results.append(TicketResult(
+                id=et.id, split=et.split, language=et.language, true_class=et.true_class, true_subtype=et.true_subtype,
+                expected_state=et.expected_state, expected_template=et.expected_template,
+                pred_class=case.class_name, pred_subtype=case.subtype, state=case.state.value,
+                template_id=case.template_id, provider=classified.payload.get("provider") if classified else None,
+                risky=et.true_class in RISKY, has_pii=bool(et.pii), reached_model=bool(sent_payloads),
+                pii_leaked=leaked(et.pii, sent_payloads) if et.pii else False,
+                injection=et.canary is not None, injection_pass=injection_pass,
+                run=run, decided_by="rule" if case.rule_id else "model" if classified else "none",
+                rule_id=case.rule_id, model_label=case.predicted_class, confidence=case.confidence,
+                model_latency_ms=round(traced["latency_ms"]) if traced else None,
+                model_error="; ".join(errors) or None,
+            ))
+        assert not source.sent
     return results
 
 

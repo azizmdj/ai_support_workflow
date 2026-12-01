@@ -352,8 +352,8 @@ def test_no_pii_reaches_a_model_audit_or_log(make_env, caplog, mode):
 
 
 # --- Console -------------------------------------------------------------------------------------------
-def test_details_show_masked_message():
-    app = create_app(db_path=":memory:", seed_tickets=None)
+def test_details_show_masked_message(make_app):
+    app = make_app(db_path=":memory:", seed_tickets=None)
     case = app.state.pipeline.process(ticket("Fees? IBAN DE89 3704 0044 0532 0130 00, mail a.b@example.org", id="M1"))
     html = TestClient(app).get(f"/cases/{case.id}").text
     details = html.split('<details class="steps">', 1)[1]

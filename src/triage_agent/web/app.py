@@ -9,7 +9,8 @@ from __future__ import annotations
 import os
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -141,10 +142,10 @@ def create_app(
 ) -> FastAPI:
     config = load_config(pack)
     scenarios = {s.id: s for s in load_scenarios(pack)}
-    conn = connect(db_path or os.environ.get("TRIAGE_DB", ":memory:"))
+    llm = llm or build_llm(config)  # fails at startup with a clear message if a key variable is unset
+    conn = connect(db_path or os.environ.get("TRIAGE_DB", ":memory:"))  # opened after everything that can fail
     store, audit = SQLiteCaseStore(conn), AuditLog(conn, config.version)
     source = MockTicketSource([])
-    llm = llm or build_llm(config)  # fails at startup with a clear message if a key variable is unset
     model_ids = llm.ids if isinstance(llm, FallbackChain) else [type(llm).__name__]
     model_label = ", then ".join(system.provider_label(config, pid) for pid in model_ids)
     pipeline = Pipeline(config, llm, store, audit)
@@ -163,8 +164,15 @@ def create_app(
             received = start - (newest - t.received_at) * SEED_TIME_SCALE
             pipeline.process(t.model_copy(update={"received_at": received}))
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        """Close the database when the server shuts down."""
+        yield
+        conn.close()
+
     env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True)
-    app = FastAPI(title="Support triage console (unofficial demo)", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Support triage console (unofficial demo)", docs_url=None, redoc_url=None, openapi_url=None,
+                  lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.state.store, app.state.audit, app.state.gate, app.state.source = store, audit, gate, source
     app.state.pipeline, app.state.config, app.state.reviewer = pipeline, config, reviewer

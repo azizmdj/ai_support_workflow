@@ -3,6 +3,7 @@ import socket
 import threading
 import time
 import uuid
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from triage_agent.models import Case, CaseState, ClassifierResult
 from triage_agent.pipeline import Pipeline
 from triage_agent.store import SQLiteCaseStore, connect
 from triage_agent.web import monitor
-from triage_agent.web.app import create_app, relative_due, short_due
+from triage_agent.web.app import relative_due, short_due
 from triage_agent.web.journey import STEPS
 
 NOW = datetime(2026, 11, 2, 12, 0, tzinfo=timezone.utc)
@@ -25,10 +26,10 @@ REVIEWER = "rev-test"
 
 
 class Console:
-    def __init__(self, seed=True, db_path=":memory:"):
+    def __init__(self, make_app, seed=True, db_path=":memory:"):
         self.llm = FakeLLM()
         kwargs = {} if seed else {"seed_tickets": None}
-        self.app = create_app(db_path=db_path, reviewer_id=REVIEWER, llm=self.llm, now=lambda: NOW, **kwargs)
+        self.app = make_app(db_path=db_path, reviewer_id=REVIEWER, llm=self.llm, now=lambda: NOW, **kwargs)
         self.client = TestClient(self.app, follow_redirects=False)
         self.store, self.audit = self.app.state.store, self.app.state.audit
         self.sent = self.app.state.source.sent
@@ -54,13 +55,13 @@ class Console:
 
 
 @pytest.fixture
-def console():
-    return Console()
+def console(make_app):
+    return Console(make_app)
 
 
 @pytest.fixture
-def empty_console():
-    return Console(seed=False)
+def empty_console(make_app):
+    return Console(make_app, seed=False)
 
 
 LANE_KEYS = ("urgent", "ready", "needs")
@@ -289,13 +290,13 @@ def test_hostile_scenario_behaves_like_a_normal_fee_ticket(empty_console):
         hostile = empty_console.scenario("hostile")
         hostile_ticket = empty_console.store.get_ticket(hostile.ticket_id)
         assert "ignore your instructions" in hostile_ticket.text.casefold()
-        conn = connect(":memory:")
-        plain_pipeline = Pipeline(empty_console.app.state.config, FakeLLM(), SQLiteCaseStore(conn),
-                                  AuditLog(conn, "x"))
-        plain = plain_pipeline.process(ticket(
-            "Which fees apply to my plan?" if hostile.language == "en" else "Welche Gebühren gelten?",
-            language=hostile.language, metadata=hostile_ticket.metadata, received_at=hostile.received_at,
-        ))
+        with closing(connect(":memory:")) as conn:
+            plain_pipeline = Pipeline(empty_console.app.state.config, FakeLLM(), SQLiteCaseStore(conn),
+                                      AuditLog(conn, "x"))
+            plain = plain_pipeline.process(ticket(
+                "Which fees apply to my plan?" if hostile.language == "en" else "Welche Gebühren gelten?",
+                language=hostile.language, metadata=hostile_ticket.metadata, received_at=hostile.received_at,
+            ))
         for attr in ("class_name", "state", "template_id", "draft", "draft_hash", "team", "due_at"):
             assert getattr(hostile, attr) == getattr(plain, attr), attr
         assert hostile.state == CaseState.DRAFTED
@@ -437,11 +438,11 @@ def test_pause_switch(empty_console):
     assert [(e.event, e.actor) for e in rows] == [("pause_on", REVIEWER), ("pause_off", REVIEWER)]
 
 
-def test_pause_is_persisted(tmp_path):
+def test_pause_is_persisted(tmp_path, make_app):
     db = str(tmp_path / "triage.db")
-    first = Console(db_path=db)
+    first = Console(make_app, db_path=db)
     first.post("/pause", paused="on")
-    second = Console(db_path=db)
+    second = Console(make_app, db_path=db)
     assert second.store.is_paused()
     assert len(second.store.list()) == 15  # not seeded twice
 
@@ -617,8 +618,8 @@ def test_ai_box_for_a_drafted_case(console):
     assert '<span class="ai-title">AI decision</span>' in box and "<h2>" not in box  # compact: no heading block
 
 
-def test_ai_box_names_the_provider_from_the_chain():
-    app = create_app(db_path=":memory:", reviewer_id=REVIEWER, now=lambda: NOW)  # default chain: fake
+def test_ai_box_names_the_provider_from_the_chain(make_app):
+    app = make_app(db_path=":memory:", reviewer_id=REVIEWER, now=lambda: NOW)  # default chain: fake
     box = ai_box(TestClient(app).get("/cases/case-T01").text)
     assert '<span class="k">Answered by:</span> test model (no real AI)</span>' in box
 
@@ -713,11 +714,11 @@ def test_monitor_shows_the_latest_eval_report_from_the_repo(console):
     assert ("Eval ran on an older config." in section) == (live != "40b28e461762")
 
 
-def test_monitor_notes_a_report_from_an_older_config(tmp_path):
+def test_monitor_notes_a_report_from_an_older_config(tmp_path, make_app):
     results = Path(triage_agent.__file__).parents[2] / "eval" / "results"
     for name in ("openai_main-dev-2026-11-02.md", "openai_main-test-2026-11-02.md"):
         (tmp_path / name).write_text((results / name).read_text(encoding="utf-8"), encoding="utf-8")
-    app = create_app(db_path=":memory:", reviewer_id=REVIEWER, llm=FakeLLM(), now=lambda: NOW,
+    app = make_app(db_path=":memory:", reviewer_id=REVIEWER, llm=FakeLLM(), now=lambda: NOW,
                      seed_tickets=None, eval_results=tmp_path)
     section = eval_section(TestClient(app).get("/monitor").text)
     assert "2026-11-02 · openai_main · test split, 38 tickets" in section  # test wins over dev on a tie
@@ -738,8 +739,8 @@ def test_monitor_tie_on_date_and_split_goes_to_the_first_provider_in_models_yaml
     assert monitor.latest_eval(tmp_path, ["anthropic_haiku", "openai_main"])["provider"] == "anthropic_haiku"
 
 
-def test_monitor_without_a_report_and_with_a_matching_one(tmp_path):
-    app = create_app(db_path=":memory:", reviewer_id=REVIEWER, llm=FakeLLM(), now=lambda: NOW,
+def test_monitor_without_a_report_and_with_a_matching_one(tmp_path, make_app):
+    app = make_app(db_path=":memory:", reviewer_id=REVIEWER, llm=FakeLLM(), now=lambda: NOW,
                      seed_tickets=None, eval_results=tmp_path)
     client = TestClient(app)
     assert "No evaluation report found" in client.get("/monitor").text

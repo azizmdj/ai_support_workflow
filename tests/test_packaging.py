@@ -1,9 +1,11 @@
+import sqlite3
+
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 
 import triage_agent.__main__ as cli
 from triage_agent import REPO_ROOT
-from triage_agent.web.app import create_app
 
 KEY_VARS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY")
 
@@ -13,8 +15,8 @@ def audit_count(app):
 
 
 # --- Health endpoint -------------------------------------------------------------------------------
-def test_health_reports_ok_and_provider_ids():
-    app = create_app(db_path=":memory:")
+def test_health_reports_ok_and_provider_ids(make_app):
+    app = make_app(db_path=":memory:")
     client = TestClient(app)
     before = audit_count(app)
     response = client.get("/health")
@@ -24,10 +26,10 @@ def test_health_reports_ok_and_provider_ids():
     assert client.post("/health").status_code == 405
 
 
-def test_health_shows_chain_but_never_a_key(monkeypatch):
+def test_health_shows_chain_but_never_a_key(monkeypatch, make_app):
     monkeypatch.setenv("TRIAGE_PROVIDER", "openai_main,fake")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real-0006")
-    response = TestClient(create_app(db_path=":memory:", seed_tickets=None)).get("/health")
+    response = TestClient(make_app(db_path=":memory:", seed_tickets=None)).get("/health")
     assert response.json() == {"status": "ok", "models": ["openai_main", "fake"]}
     assert "test-key-not-real-0006" not in response.text
 
@@ -107,3 +109,11 @@ def test_ci_runs_lint_and_tests_without_secrets():
     uses = [s["uses"] for s in steps if "uses" in s]
     assert uses[0].startswith("actions/checkout@v") and uses[1].startswith("astral-sh/setup-uv@v")
     assert "secrets." not in (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+
+
+def test_server_shutdown_closes_the_database(make_app):
+    app = make_app(db_path=":memory:", seed_tickets=None)
+    with TestClient(app):  # runs the lifespan: startup, then shutdown on exit
+        assert audit_count(app) == 0
+    with pytest.raises(sqlite3.ProgrammingError):
+        audit_count(app)
