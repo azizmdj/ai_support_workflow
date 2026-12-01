@@ -37,7 +37,7 @@ flowchart LR
 docker compose up --build    # console at http://127.0.0.1:8000, offline test model
 ```
 
-Without Docker: `uv sync`, then `uv run python -m triage_agent serve`.
+Without Docker: `uv sync`, then `uv run python -m triage_agent serve`. Cases live in memory unless `TRIAGE_DB` names a SQLite file (unset or empty means in memory).
 
 For a real model, set `OPENAI_API_KEY` and `TRIAGE_PROVIDER=openai_main` (provider ids are in `pack/models.yaml`).
 

@@ -238,7 +238,7 @@ uv run python -m triage_agent eval --provider openai_main --repeat 5   # live, r
 
 - **Docker.** Image on `python:3.13-slim`, non-root user, port 8000, health check on `/health`. The committed reports in `eval/results/` are in the image, so Monitor shows the latest one; a new report needs a rebuild.
 - **docker-compose.** One service, bound to `127.0.0.1:8000`, database on a named volume, `TRIAGE_PROVIDER` defaults to `fake`. API keys are passed from the shell by name, never stored in a file. A commented line mounts `./pack` so config can be edited on the host; restart to apply.
-- **Settings.** `TRIAGE_DB` (SQLite file; default in memory, lost on restart), `TRIAGE_REVIEWER` (default `demo-reviewer`), `TRIAGE_PROVIDER`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`. Keys are never logged, audited or shown. There is no authentication beyond the one fixed reviewer id.
+- **Settings.** Read once, in `runtime.py`: `TRIAGE_DB` (SQLite file; unset or empty means in memory, lost on restart), `TRIAGE_REVIEWER` (default `demo-reviewer`), `TRIAGE_PROVIDER`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`. Keys are never logged, audited or shown. There is no authentication beyond the one fixed reviewer id.
 - **Health.** `GET /health` returns `{"status": "ok", "models": [...]}` with no secrets.
 - **CI.** `.github/workflows/ci.yml` runs `ruff` and `pytest` on every push to `main` and every pull request. It uses no secrets and calls no live model.
 - **Failure handling.** If a provider times out or returns an error or invalid output, the next one in the chain is tried. If all fail, rules still run and the case goes to a person with a `model_error` audit event. If masking fails, no provider is called.
@@ -249,7 +249,7 @@ uv run python -m triage_agent eval --provider openai_main --repeat 5   # live, r
 
 CI runs these on every push. The main guarantees:
 
-- **Approval gate.** Nothing is sent without a recorded approval.
+- **Approval gate.** Nothing is sent without a recorded approval, and two approvals of the same draft at the same moment send one reply.
 - **Safety rails.** A config that lets a locked class draft is rejected, even after renaming the class.
 - **Rules override the model.** A fraud message escalates even if the fake model says otherwise, and the model is not called.
 - **Masking and leaks.** A masking error blocks every model call, and seeded personal data never reaches a payload, audit row or log line.
@@ -257,7 +257,7 @@ CI runs these on every push. The main guarantees:
 - **Model output.** The parser accepts only a JSON number as confidence, and a label in the wrong case goes to `unclear`. A snapshot test fixes the full prompt (update on purpose with `uv run pytest --update-snapshots`).
 - **Adapters.** Request, response and error handling over mocked HTTP.
 - **Eval regression.** The fake-provider run stays at or above `eval/baseline.json`.
-- **Console.** Scenarios land in the right lane, actions log correctly, one primary button per card, GET never changes state, customer text is escaped.
+- **Console.** Scenarios land in the right lane, actions log correctly, one primary button per card, GET never changes state, customer text is escaped. Snapshots fix the HTML of five case cards.
 - **Setup and Monitor pages.** Show the loaded config and latest report, never a key value.
 - **Secret scan.** No API-key-shaped string in the repo, and `.env` files are git-ignored.
 - **Network blocked.** Any socket use in a test fails.
@@ -265,9 +265,12 @@ CI runs these on every push. The main guarantees:
 ## Repo structure
 
 ```
-src/triage_agent/     pipeline, rules, approval gate, audit log, validator, classifier, masking, evaluation
-src/triage_agent/providers/   model adapters and the fallback chain
-src/triage_agent/web/         console: FastAPI app, templates, one CSS file
+src/triage_agent/             pipeline, rules, approval gate, audit log, pack loader, classifier, masking
+src/triage_agent/runtime.py   settings from the environment (TRIAGE_DB, TRIAGE_REVIEWER, TRIAGE_PROVIDER)
+src/triage_agent/providers/   model adapters and the registry that builds the fallback chain
+src/triage_agent/evaluation/  eval: dataset, harness, metrics, report, corrections export
+src/triage_agent/web/         console: app.py (factory), routes.py (endpoints), service.py (use cases, one lock),
+                              views.py (pages), templates, one CSS file
 pack/                 taxonomy, rules, settings, templates, scenarios, models
 eval/                 tickets.jsonl, baseline.json, results/
 tests/                unit, adapter, masking and console tests
@@ -309,5 +312,7 @@ The demo is a starting point. Before real use, a bank would need to cover at lea
 - [ ] Load testing at real message volume
 - [ ] Pilot on real tickets with a small reviewer group before wider use
 - [ ] Model governance: approved models, version pinning, and a change process
-- [ ] Save the sent state before calling the ticket system, or make the send idempotent; today a failed save after sending lets a retry send twice
+- [ ] The gate writes `approved`, sends, then saves. A crash in between can lead to a second send. Use claim-then-send (save the claim first) or an idempotent send
+- [ ] The console lock is held during model calls, so one slow provider blocks all pages
+- [ ] Sync endpoints and one SQLite connection do not scale. Plan per-request connections, model calls outside the lock, and async
 - [ ] Cases stuck in `new` (after a crash in the pipeline) are visible only in Monitor; add a retry job or an alert before production
