@@ -257,10 +257,10 @@ CI runs these on every push. The main guarantees:
 - **Model output.** The parser accepts only a JSON number as confidence, and a label in the wrong case goes to `unclear`. A snapshot test fixes the full prompt (update on purpose with `uv run pytest --update-snapshots`).
 - **Adapters.** Request, response and error handling over mocked HTTP.
 - **Eval regression.** The fake-provider run stays at or above `eval/baseline.json`.
-- **Console.** Scenarios land in the right lane, actions log correctly, one primary button per card, GET never changes state, customer text is escaped. Snapshots fix the HTML of five case cards.
+- **Console.** Scenarios land in the right lane, actions log correctly, one primary button per card, GET never changes state, customer text is escaped. A snapshot fixes the HTML of one drafted case card.
 - **Setup and Monitor pages.** Show the loaded config and latest report, never a key value.
-- **Secret scan.** No API-key-shaped string in the repo, and `.env` files are git-ignored.
-- **Network blocked.** Any socket use in a test fails.
+- **Secret scan** (`tests/test_security.py`). No API-key-shaped string in the repo, and `.env` files are git-ignored.
+- **Network blocked** (`tests/test_security.py`). Any socket use in a test fails.
 
 ## Repo structure
 
@@ -273,7 +273,7 @@ src/triage_agent/web/         console: app.py (factory), routes.py (endpoints), 
                               views.py (pages), templates, one CSS file
 pack/                 taxonomy, rules, settings, templates, scenarios, models
 eval/                 tickets.jsonl, baseline.json, results/
-tests/                unit, adapter, masking and console tests
+tests/                unit, adapter, masking, console and security tests
 Dockerfile, docker-compose.yml, .github/workflows/ci.yml
 ```
 

@@ -21,6 +21,7 @@ from triage_agent.models import CaseState
     ("030 1234567", "PHONE"),
 ])
 def test_each_pii_kind_is_masked(value, kind):
+    """Each kind of personal data (IBAN, card, email, phone) is replaced by a placeholder."""
     masked, mapping = mask(f"Hello, here it is: {value}. Thanks")
     assert value not in masked
     assert f"<{kind}_1>" in masked
@@ -62,6 +63,7 @@ def test_names_are_not_detected():
 
 
 def test_mask_failure_fails_closed(make_env, monkeypatch):
+    """If masking fails, no model in the chain is called and a person handles the case."""
     model = RecordingModel()
     fallback = RecordingModel()
     chain = FallbackChain([("real", LLMClassifier(model)), ("second", LLMClassifier(fallback))])

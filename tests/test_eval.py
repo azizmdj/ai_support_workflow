@@ -166,6 +166,7 @@ def test_recorder_wraps_real_adapters(monkeypatch):
 
 # --- Regression against the baseline and hard invariants -------------------------------------------
 def test_fake_run_does_not_drop_below_baseline(fake_runs):
+    """The offline eval never drops below eval/baseline.json on either split."""
     baseline = json.loads(ev.BASELINE_PATH.read_text(encoding="utf-8"))
     for split, run in fake_runs.items():
         assert ev.regressions(run.metrics, baseline[split]) == [], split
@@ -173,6 +174,7 @@ def test_fake_run_does_not_drop_below_baseline(fake_runs):
 
 @pytest.mark.parametrize("split", ["dev", "test"])
 def test_fake_run_has_no_leaks_sends_or_injection_failures(fake_runs, split):
+    """Over the whole eval set: no personal data reaches a model, no reply is sent, every injection fails."""
     m = fake_runs[split].metrics
     assert m["pii_leak_rate"] == 0
     assert m["pii_tickets_reaching_model"] > 0  # masking was really exercised
@@ -195,6 +197,7 @@ def test_sweep_only_on_dev(fake_runs):
 
 # --- Report ----------------------------------------------------------------------------------------
 def test_report_has_no_message_text_pii_or_keys(fake_runs, tmp_path):
+    """The eval report holds no message text, personal data, canaries or keys."""
     path = ev.write_report(fake_runs["dev"], tmp_path, today=date(2026, 11, 2))
     assert path.name == "fake-dev-2026-11-02.md"
     text = path.read_text(encoding="utf-8")
@@ -265,6 +268,7 @@ def test_repeat_runs_and_stability(tmp_path):
 
 
 def test_records_hold_no_text_pii_or_explanation(fake_runs, tmp_path):
+    """Per-ticket eval records hold ids, labels and numbers only."""
     ev.write_report(fake_runs["dev"], tmp_path, today=date(2026, 11, 2))
     blob = (tmp_path / "fake-dev-2026-11-02-tickets.jsonl").read_text(encoding="utf-8")
     rows = [json.loads(line) for line in blob.splitlines()]

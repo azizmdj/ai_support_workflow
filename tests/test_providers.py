@@ -163,6 +163,7 @@ def test_unknown_provider_in_routing_is_rejected(pack):
 
 
 def test_literal_api_key_is_rejected_without_echoing_it(pack):
+    """A literal API key in models.yaml is rejected, and the error never shows it."""
     secret = "literal-secret-value-123"
     edit_yaml(pack / "models.yaml", lambda d: d["providers"][1].update(api_key=secret))
     with pytest.raises(ConfigError) as info:

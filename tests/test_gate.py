@@ -49,6 +49,7 @@ def install_spy(env):
 
 
 def test_approve_sends_after_recorded_approval(make_env):
+    """A reply is sent only after an approval of that exact draft is in the audit log."""
     env, case = drafted_env(make_env)
     checked = install_spy(env)
     sent = env.gate.approve(case.id, "rev-1", case.draft_hash)
@@ -62,6 +63,7 @@ def test_approve_sends_after_recorded_approval(make_env):
 
 @pytest.mark.parametrize("reviewer", ["", "   ", None])
 def test_approval_needs_reviewer_id(make_env, reviewer):
+    """Nothing is sent without a reviewer id."""
     env, case = drafted_env(make_env)
     with pytest.raises(GateError):
         env.gate.approve(case.id, reviewer, case.draft_hash)
@@ -69,6 +71,7 @@ def test_approval_needs_reviewer_id(make_env, reviewer):
 
 
 def test_stale_hash_is_rejected(make_env):
+    """An approval of an older or unknown draft hash sends nothing."""
     env, case = drafted_env(make_env)
     old_hash = case.draft_hash
     env.gate.edit(case.id, "rev-1", "Hello, edited reply.")
@@ -80,6 +83,7 @@ def test_stale_hash_is_rejected(make_env):
 
 
 def test_escalated_and_needs_person_cases_cannot_be_approved(make_env):
+    """Escalated and needs-person cases can never be approved or sent."""
     env = make_env(llm=FakeLLM(script=[ClassifierResult(label="fee_question", confidence=0.1)]))
     escalated = env.run(ticket("fraud on my card", id="A"))
     unclear = env.run(ticket("hm", id="B"))
@@ -92,6 +96,7 @@ def test_escalated_and_needs_person_cases_cannot_be_approved(make_env):
 
 
 def test_second_approval_is_rejected(make_env):
+    """A second approval of the same draft sends nothing."""
     env, case = drafted_env(make_env)
     env.gate.approve(case.id, "rev-1", case.draft_hash)
     with pytest.raises(GateError):
@@ -178,6 +183,7 @@ def gate_env(make_env, result):
 
 
 def test_every_allowed_pair_is_made_by_its_code_path(make_env):
+    """Every allowed state change happens through a real code path, and each one is audited."""
     assert set(PATHS) == {(src, dst) for src, targets in ALLOWED_TRANSITIONS.items() for dst in targets}
     for (src, dst), (result, action) in PATHS.items():
         env, gate = gate_env(make_env, result)
@@ -190,6 +196,7 @@ def test_every_allowed_pair_is_made_by_its_code_path(make_env):
 
 
 def test_every_pair_outside_the_table_is_rejected():
+    """Any state change outside the transition table is refused; sent and taken are final."""
     received = datetime(2026, 11, 2, 9, 0, tzinfo=timezone.utc)
     for src in CaseState:
         for dst in CaseState:
@@ -206,6 +213,7 @@ def test_every_pair_outside_the_table_is_rejected():
 
 @pytest.mark.parametrize("closed", [S.SENT, S.TAKEN])
 def test_closed_cases_reject_edit_escalate_and_class_change(make_env, closed):
+    """A sent or taken case cannot be edited, escalated or reclassified."""
     env, gate = gate_env(make_env, HIGH)
     case = env.run(ticket("invoice?" if closed == S.SENT else "This is fraud", metadata=NAME_ONLY))
     case = gate.approve(case.id, "rev-1", case.draft_hash) if closed == S.SENT else gate.take(case.id, "rev-1")
@@ -225,6 +233,7 @@ def test_closed_cases_reject_edit_escalate_and_class_change(make_env, closed):
 
 # --- Static checks -----------------------------------------------------------------------------
 def test_send_reply_only_called_in_gate_and_ticket_sources():
+    """Only the gate calls send_reply, so no other code can reach the customer."""
     allowed = {"gate.py", "ticket_source.py"}
     offenders = [p.name for p in SRC.rglob("*.py") if "send_reply(" in p.read_text(encoding="utf-8") and p.name not in allowed]
     assert offenders == []
@@ -232,6 +241,7 @@ def test_send_reply_only_called_in_gate_and_ticket_sources():
 
 
 def test_pipeline_never_imports_ticket_source():
+    """The pipeline cannot send: it never imports the ticket source or the gate."""
     tree = ast.parse((SRC / "pipeline.py").read_text(encoding="utf-8"))
     imported = set()
     for node in ast.walk(tree):

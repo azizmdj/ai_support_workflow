@@ -29,6 +29,7 @@ def test_normalize_casefolds_strips_accents_and_eszett():
 
 @pytest.mark.parametrize("lang,text,expected", RULE_VARIANTS)
 def test_rule_variants_escalate_without_calling_llm(make_env, lang, text, expected):
+    """A fraud or complaint keyword escalates the case without calling the model, whatever the model would say."""
     llm = FakeLLM(script=[ClassifierResult(label="general_question", confidence=0.99, reason="looks harmless")])
     env = make_env(llm=llm)
     case = env.run(ticket(text, language=lang))
@@ -44,6 +45,7 @@ def test_language_restricted_rule_only_fires_for_its_language(config):
 
 
 def test_highest_priority_class_wins_on_conflict(config):
+    """When several rules fire, the highest-priority class wins."""
     hit = match_rules(ticket("Formal complaint: this was fraud and nobody helped"), config)
     assert hit.class_name == "fraud_report"
 

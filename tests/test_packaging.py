@@ -37,6 +37,7 @@ def compose():
 
 
 def test_compose_passes_keys_by_name_only():
+    """docker-compose passes API keys by name from the host, never as values."""
     service = compose()["services"]["console"]
     env = service["environment"]
     assert isinstance(env, list)

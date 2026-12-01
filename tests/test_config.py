@@ -24,6 +24,7 @@ def test_shipped_pack_is_valid(config):
 
 
 def test_locked_class_with_drafting_is_rejected(pack):
+    """A pack that lets a locked class draft a reply is rejected."""
     edit_yaml(pack / "taxonomy.yaml", lambda d: classes_by_name(d)["fraud_report"].update(draft_mode="template"))
     assert_rejected(pack, "fraud_report is locked")
 

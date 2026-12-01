@@ -10,6 +10,7 @@ from triage_agent import REPO_ROOT
 
 def test_no_api_keys_in_the_repo():
     # sk-[A-Za-z0-9_-]{20,}, but only at the start of a token: "mcp-ask-questions-..." in a docs URL is not a key.
+    """No API-key-shaped string is committed anywhere in the repo."""
     pattern = re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}")
     text_suffixes = {".py", ".md", ".yaml", ".yml", ".jsonl", ".json", ".html", ".css", ".txt", ".toml"}
     files = [REPO_ROOT / name for name in ("Dockerfile", "docker-compose.yml", "README.md")]
@@ -23,6 +24,7 @@ def test_no_api_keys_in_the_repo():
 
 
 def test_env_files_are_gitignored():
+    """.env files are ignored by git."""
     lines = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert ".env" in lines and "*.env" in lines
 
@@ -34,6 +36,7 @@ def test_shipped_routing_is_offline(config):
 
 
 def test_loopback_socketpair_works_but_outbound_fails():
+    """Tests cannot open network connections; only the in-process loopback pair works."""
     a, b = socket.socketpair()
     a.sendall(b"ok")
     assert b.recv(2) == b"ok"

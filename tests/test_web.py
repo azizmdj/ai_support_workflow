@@ -320,6 +320,7 @@ def test_approve_with_edited_text(console):
 
 
 def test_stale_draft_hash_is_rejected(console):
+    """The console sends nothing for a draft that changed or was already sent."""
     case = console.case("T01")
     console.app.state.gate.edit(case.id, "other-reviewer", "Hello, a newer version.")
     location = console.post(f"/cases/{case.id}/approve", draft_hash=case.draft_hash, body=case.draft)
@@ -361,6 +362,7 @@ def test_correct_class_from_needs_person_creates_draft(console):
 
 
 def test_correct_class_to_locked_class_escalates(console):
+    """Moving a case to a locked class escalates it and drops the draft."""
     case = console.case("T01")
     console.post(f"/cases/{case.id}/class", new_class="complaint")
     after = console.store.get(case.id)
@@ -409,6 +411,7 @@ def test_take_case(console):
 
 # --- Pause ---------------------------------------------------------------------------------------
 def test_pause_switch(empty_console):
+    """While paused no model is called: rules still escalate, everything else waits for a person."""
     c = empty_console
     c.post("/pause", paused="on")
     assert c.store.is_paused()

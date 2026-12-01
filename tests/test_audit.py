@@ -32,6 +32,7 @@ def test_rule_and_take_steps_are_logged(make_env, config):
 
 
 def test_payloads_never_contain_message_text(make_env, fixture_tickets):
+    """Audit rows never hold message text."""
     env = make_env()
     for t in fixture_tickets.values():
         case = env.run(t)
