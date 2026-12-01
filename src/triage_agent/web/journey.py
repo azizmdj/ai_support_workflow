@@ -244,19 +244,13 @@ def ai_decision(case: Case, rows: list[AuditEvent], ctx: Context | None = None) 
     """The AI decision box: whether a model was called, what it answered and why the case went where it did."""
     if ctx is None:
         ctx = Context()
-    first = {}
+    first: dict[str, AuditEvent] = {}
     for row in rows:
         first.setdefault(row.event, row)
 
-    rule = first.get("rule_matched")
-    if rule:
-        text = rule_fired_text(rule.payload.get("rule_id"), case.rule_pattern)
-        return AIDecision(f"No AI call: {text}" + (" from pack/rules.yaml." if case.rule_pattern else "."))
-    if "held_paused" in first:
-        return AIDecision("No AI call: triage was paused when this message arrived.")
-    if "mask_failed" in first:
-        return AIDecision("No AI call: masking personal data failed, so nothing was sent to a model.")
-
+    skipped = _no_model_call(case, first)
+    if skipped is not None:
+        return AIDecision(skipped)
     saw = [("The model saw", _short(ctx.masked) if ctx.masked is not None else "the masked message")]
     error = first.get("model_error")
     if error:
@@ -266,35 +260,59 @@ def ai_decision(case: Case, rows: list[AuditEvent], ctx: Context | None = None) 
     if not classified:
         return AIDecision("The AI has not run for this case yet.")
 
-    p = classified.payload
-    reason = p.get("reason_code")
-    if reason == "unknown_label":
+    rows_out = list(saw)
+    if case.model_explanation:
+        rows_out.append(("Model's explanation (unverified)", case.model_explanation))
+    return AIDecision(_answer_summary(case, classified, first), rows_out, True, _answer_facts(case, classified, ctx))
+
+
+def _no_model_call(case: Case, first: dict[str, AuditEvent]) -> str | None:
+    """Why no model was called (a rule fired, triage was paused, masking failed), or None if one was."""
+    rule = first.get("rule_matched")
+    if rule:
+        text = rule_fired_text(rule.payload.get("rule_id"), case.rule_pattern)
+        return f"No AI call: {text}" + (" from pack/rules.yaml." if case.rule_pattern else ".")
+    if "held_paused" in first:
+        return "No AI call: triage was paused when this message arrived."
+    if "mask_failed" in first:
+        return "No AI call: masking personal data failed, so nothing was sent to a model."
+    return None
+
+
+def _answer_facts(case: Case, classified: AuditEvent, ctx: Context) -> list[tuple[str, str]]:
+    """The model's answer on one line: predicted class (and subtype), confidence against the threshold, provider."""
+    payload = classified.payload
+    if payload.get("reason_code") == "unknown_label":
         predicted = "not a known class"
     else:
-        predicted = (case.predicted_class or p.get("class") or "-").replace("_", " ")
-        if p.get("subtype"):
-            predicted += f" / {str(p['subtype']).replace('_', ' ')}"
-    conf = p.get("confidence")
+        predicted = (case.predicted_class or payload.get("class") or "-").replace("_", " ")
+        if payload.get("subtype"):
+            predicted += f" / {str(payload['subtype']).replace('_', ' ')}"
+    conf = payload.get("confidence")
     confidence = f"{conf:.2f}" if isinstance(conf, (int, float)) else "-"
     if ctx.threshold is not None:
         confidence += f", needs {ctx.threshold:.2f}"
-    provider = p.get("provider") or ""
-    facts = [
+    provider = payload.get("provider") or ""
+    return [
         ("Predicted class", predicted),
         ("Confidence", confidence),
         ("Answered by", ctx.provider_labels.get(provider, provider) or "-"),
     ]
-    out = list(saw)
-    if case.model_explanation:
-        out.append(("Model's explanation (unverified)", case.model_explanation))
-    summary = _AI_SUMMARY.get(reason, "The AI classified this message.")
+
+
+def _answer_summary(case: Case, classified: AuditEvent, first: dict[str, AuditEvent]) -> str:
+    """One sentence on the outcome. A confident answer that still ended at a person (missing field or language)
+    says why, unless a reviewer has since corrected the class."""
+    reason = classified.payload.get("reason_code")
     blocked = first.get("draft_blocked")
-    if (reason == "model" and blocked and blocked.actor == "pipeline" and case.state == CaseState.NEEDS_PERSON
-            and "class_corrected" not in first):
-        if blocked.payload.get("reason_code") == "missing_field":
-            summary = ("The AI picked a class with enough confidence, but a required detail is missing "
-                       f"({blocked.payload.get('field')}), so no draft was made.")
-        else:
-            summary = ("The AI picked a class with enough confidence, but there is no approved template "
-                       f"in this language ({blocked.payload.get('lang')}), so no draft was made.")
-    return AIDecision(summary, out, True, facts)
+    blocked_after_confident_answer = (
+        reason == "model" and blocked is not None and blocked.actor == "pipeline"
+        and case.state == CaseState.NEEDS_PERSON and "class_corrected" not in first
+    )
+    if not blocked_after_confident_answer:
+        return _AI_SUMMARY.get(reason, "The AI classified this message.")
+    if blocked.payload.get("reason_code") == "missing_field":
+        return ("The AI picked a class with enough confidence, but a required detail is missing "
+                f"({blocked.payload.get('field')}), so no draft was made.")
+    return ("The AI picked a class with enough confidence, but there is no approved template "
+            f"in this language ({blocked.payload.get('lang')}), so no draft was made.")
