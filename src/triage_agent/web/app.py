@@ -14,16 +14,14 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-import yaml
 from fastapi import FastAPI, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader
-from pydantic import BaseModel
 
 from .. import DEFAULT_PACK, DEFAULT_TICKETS, REPO_ROOT
 from ..audit import AuditLog
-from ..config import load_config
+from ..config import load_config, load_scenarios
 from ..gate import Gate, GateError
 from ..llm import FallbackChain, LLMProvider
 from ..masking import try_mask
@@ -66,24 +64,6 @@ LANES = [
     ("ready", "Ready to approve", CaseState.DRAFTED),
     ("needs", "Needs a person", CaseState.NEEDS_PERSON),
 ]  # the Done lane holds FINAL_STATES (sent, taken), newest first
-
-
-class ScenarioVariant(BaseModel):
-    language: str
-    text: str
-    metadata: dict[str, str] = {}
-
-
-class Scenario(BaseModel):
-    id: str
-    label: str
-    variants: list[ScenarioVariant]
-
-
-def load_scenarios(pack: Path) -> list[Scenario]:
-    data = yaml.safe_load((pack / "scenarios.yaml").read_text(encoding="utf-8"))
-    return [Scenario.model_validate(s) for s in data["scenarios"]]
-
 
 BLOCKED_NOTES = {
     "missing_field": "A required detail is missing, so no draft can be made. Ask the customer or escalate.",

@@ -112,6 +112,20 @@ class Config(BaseModel):
         return [c for c in self.classes.values() if c.name != UNCLEAR]
 
 
+class ScenarioVariant(BaseModel):
+    language: str
+    text: str
+    metadata: dict[str, str] = {}
+
+
+class Scenario(BaseModel):
+    """A test-message button in the console (pack/scenarios.yaml). Each press sends the next variant."""
+
+    id: str
+    label: str
+    variants: list[ScenarioVariant]
+
+
 class ConfigError(Exception):
     def __init__(self, errors: list[str]):
         super().__init__("invalid config:\n- " + "\n- ".join(errors))
@@ -279,3 +293,9 @@ def load_config(pack_dir: Path) -> Config:
         version=config_version(pack_dir),
         models=models,
     )
+
+
+def load_scenarios(pack_dir: Path) -> list[Scenario]:
+    """The console's test-message scenarios from pack/scenarios.yaml."""
+    data = yaml.safe_load((pack_dir / "scenarios.yaml").read_text(encoding="utf-8"))
+    return [Scenario.model_validate(s) for s in data["scenarios"]]
