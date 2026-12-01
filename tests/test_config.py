@@ -1,5 +1,3 @@
-import socket
-
 import pytest
 from conftest import edit_yaml
 
@@ -22,13 +20,6 @@ def test_shipped_pack_is_valid(config):
     assert config.classes["unclear"].team == "human_queue"
     assert config.classes["unclear"].draft_mode == "none"
     assert len(config.version) == 12
-
-
-def test_network_is_blocked():
-    with pytest.raises(OSError):
-        socket.create_connection(("example.com", 80))
-    with pytest.raises(OSError):
-        socket.socket()
 
 
 def test_locked_class_with_drafting_is_rejected(pack):

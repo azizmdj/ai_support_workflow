@@ -41,12 +41,6 @@ def test_low_confidence_goes_to_unclear(make_env):
     assert case.draft is None
 
 
-def test_label_not_in_taxonomy_goes_to_unclear(make_env):
-    env = make_env(llm=scripted("mortgage_advice", confidence=0.99))
-    case = env.run(ticket("Can I get a mortgage?"))
-    assert (case.class_name, case.state) == ("unclear", CaseState.NEEDS_PERSON)
-
-
 def test_invalid_subtype_falls_back_to_default_template(make_env):
     env = make_env(llm=scripted("card_blocked", subtype="eaten_by_atm"))
     case = env.run(ticket("ATM kept my card"))

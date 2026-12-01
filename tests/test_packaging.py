@@ -26,14 +26,6 @@ def test_health_reports_ok_and_provider_ids(make_app):
     assert client.post("/health").status_code == 405
 
 
-def test_health_shows_chain_but_never_a_key(monkeypatch, make_app):
-    monkeypatch.setenv("TRIAGE_PROVIDER", "openai_main,fake")
-    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real-0006")
-    response = TestClient(make_app(db_path=":memory:", seed_tickets=None)).get("/health")
-    assert response.json() == {"status": "ok", "models": ["openai_main", "fake"]}
-    assert "test-key-not-real-0006" not in response.text
-
-
 def test_serve_has_host_option(monkeypatch):
     seen = {}
     monkeypatch.setattr(cli, "serve", lambda pack, host, port: seen.update(host=host, port=port) or 0)

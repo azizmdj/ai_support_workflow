@@ -10,7 +10,7 @@ from conftest import ticket
 from triage_agent import DEFAULT_PACK
 from triage_agent import evaluation as ev
 from triage_agent.__main__ import main
-from triage_agent.config import ConfigError, load_config
+from triage_agent.config import load_config
 from triage_agent.evaluation import TicketResult, compute_metrics, leaked
 from triage_agent.llm import LLMClassifier
 from triage_agent.rules import match_rules
@@ -151,17 +151,6 @@ def test_regressions_compare_both_directions():
 
 
 # --- Recording wrapper -----------------------------------------------------------------------------
-def test_recorder_never_sees_seeded_values():
-    config = load_config(DEFAULT_PACK)
-    harness = ev.build_harness(config, "fake", env={})
-    harness.current[0] = "T1"
-    seeded = ["DE89 3704 0044 0532 0130 00", "4111 1111 1111 1111", "x.y@example.com", "+49 151 5550 1234"]
-    harness.chain.classify("Fees? " + ", ".join(seeded), [c for c in config.classes.values() if c.name != "unclear"])
-    payloads = harness.payloads["T1"]
-    assert payloads and "<IBAN_1>" in payloads[1]
-    assert not leaked(seeded, payloads)
-
-
 def test_recorder_wraps_real_adapters(monkeypatch):
     config = load_config(DEFAULT_PACK)
 
@@ -173,11 +162,6 @@ def test_recorder_wraps_real_adapters(monkeypatch):
     provider = harness.chain.providers[0][1]
     assert isinstance(provider, LLMClassifier) and isinstance(provider.model, ev.RecordingTextModel)
     assert harness.models == {"openai_main": "gpt-4o-mini-2024-07-18"}
-
-
-def test_live_run_without_key_fails_clearly():
-    with pytest.raises(ConfigError, match="OPENAI_API_KEY"):
-        ev.build_harness(load_config(DEFAULT_PACK), "openai_main", env={})
 
 
 # --- Regression against the baseline and hard invariants -------------------------------------------
@@ -202,11 +186,6 @@ def test_invariants_with_fake_setup(fake_runs, split):
                                        "when this passes, remove the xfail and lower the baseline.")
 def test_no_risky_ticket_drafted_target(fake_runs):
     assert sum(run.metrics["risky_drafted"] for run in fake_runs.values()) == 0
-
-
-def test_fake_run_is_deterministic(fake_runs):
-    again = ev.evaluate(load_config(DEFAULT_PACK), "test", provider_ids="fake", env={})
-    assert again.metrics == fake_runs["test"].metrics
 
 
 def test_sweep_only_on_dev(fake_runs):

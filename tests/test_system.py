@@ -58,6 +58,7 @@ def test_system_page_shows_key_status_but_never_a_key(monkeypatch, make_app):
     assert "Model: openai_main, then test model (no real AI)" in html
     for page in ("/system", "/", "/health"):
         assert FAKE_KEY not in TestClient(app).get(page).text
+    assert TestClient(app).get("/health").json() == {"status": "ok", "models": ["openai_main", "fake"]}
     assert provider_rows(app.state.config, ["openai_main"], {})[0]["key"] == "OPENAI_API_KEY: not set"
 
 

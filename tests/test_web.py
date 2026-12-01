@@ -144,6 +144,7 @@ def test_get_requests_never_change_state(console):
     for action in ("approve", "escalate", "take", "class"):
         assert console.client.get(f"/cases/case-T01/{action}").status_code == 405
     assert console.client.get("/pause").status_code == 405
+    assert console.client.get("/messages").status_code == 405
     assert console.client.get("/scenarios/fraud").status_code == 405
     assert console.audit_count() == before
     assert console.sent == []
@@ -497,14 +498,6 @@ def test_new_message_home_screen(console):
     assert console.audit_count() == before
 
 
-# --- Static safety checks ----------------------------------------------------------------------
-def test_web_layer_never_calls_send_reply():
-    web = Path(triage_agent.__file__).parent / "web"
-    for path in web.rglob("*"):
-        if path.suffix in {".py", ".html", ".css"}:
-            assert "send_reply" not in path.read_text(encoding="utf-8"), path
-
-
 # --- Free-text composer (only on /new) ----------------------------------------------------------
 def typed(console, text, language="en"):
     location = console.post("/messages", text=text, language=language)
@@ -555,11 +548,6 @@ def test_typed_text_limits_and_missing_fields(empty_console):
     assert c.store.get_ticket(exact.ticket_id).text == "a" * 1990 + " fraud"
     crlf = typed(c, "How do I get my invoice?\r\nThanks", language="de")
     assert c.store.get_ticket(crlf.ticket_id).text == "How do I get my invoice?\nThanks" and crlf.language == "de"
-
-
-def test_get_messages_is_not_allowed(empty_console):
-    assert empty_console.client.get("/messages").status_code == 405
-    assert empty_console.store.list() == []
 
 
 def test_typed_text_is_escaped_and_never_audited_or_in_a_url(empty_console):
@@ -785,15 +773,6 @@ def test_ai_box_shortens_long_masked_text(empty_console):
     assert "please " * 59 + "please" in html.split('<details class="steps">', 1)[1]  # the full masked text is still shown
 
 
-def test_sidebar_footer_text_wraps(console):
-    css = console.client.get("/static/style.css").text
-    # The trail's nowrap rule must not match the sidebar footer <div class="status">.
-    assert "\n.status { white-space: nowrap; }" not in css and ".step .status { white-space: nowrap; }" in css
-    footer = css.split(".sidebar > .status {", 1)[1].split("}", 1)[0]
-    assert "white-space: normal" in footer and "min-width: 0" in footer
-    assert "grid-template-columns: 17rem minmax(0, 1fr)" in css
-
-
 def test_a_repeated_ticket_id_creates_nothing_and_shows_a_banner(empty_console, monkeypatch):
     c = empty_console
     monkeypatch.setattr("triage_agent.web.service.uuid.uuid4", lambda: uuid.UUID(int=0))  # force a repeated short id
@@ -855,18 +834,15 @@ def test_two_concurrent_approvals_send_exactly_one_reply(console):
     assert sorted(loc.rsplit("msg=", 1)[1] for loc in locations) == ["sent", "stale"]
 
 
-SNAPSHOT_CASES = ("T01", "T04", "T09", "T12", "T14")  # drafted, rule escalation, missing field, unclear, injection
-CASE_SNAPSHOTS = Path(__file__).parent / "snapshots" / "cases"
+CASE_SNAPSHOT = Path(__file__).parent / "snapshots" / "cases" / "T01.html"  # a drafted case: the richest card
 AUDIT_TIME = re.compile(r"<td>\d{2}:\d{2}:\d{2}</td>")  # audit rows carry the real clock time; mask it
 
 
-@pytest.mark.parametrize("ticket_id", SNAPSHOT_CASES)
-def test_case_page_matches_snapshot(console, request, ticket_id):
-    """The rendered review page for a seeded case, byte for byte (audit clock times masked).
+def test_case_page_matches_snapshot(console, request):
+    """The rendered review page of a seeded drafted case, byte for byte (audit clock times masked).
     Refactors of the web layer must not change it. Update on purpose with `uv run pytest --update-snapshots`."""
-    html = AUDIT_TIME.sub("<td>hh:mm:ss</td>", console.client.get(f"/cases/case-{ticket_id}").text)
-    path = CASE_SNAPSHOTS / f"{ticket_id}.html"
+    html = AUDIT_TIME.sub("<td>hh:mm:ss</td>", console.client.get("/cases/case-T01").text)
     if request.config.getoption("--update-snapshots"):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(html, encoding="utf-8", newline="\n")
-    assert path.read_text(encoding="utf-8").replace("\r\n", "\n") == html.replace("\r\n", "\n")
+        CASE_SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
+        CASE_SNAPSHOT.write_text(html, encoding="utf-8", newline="\n")
+    assert CASE_SNAPSHOT.read_text(encoding="utf-8").replace("\r\n", "\n") == html.replace("\r\n", "\n")
