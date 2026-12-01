@@ -47,7 +47,7 @@ class Step:
     actor: str
     result: str
     status: str
-    input: str = ""
+    inputs: str = ""
     config: str = ""
 
 

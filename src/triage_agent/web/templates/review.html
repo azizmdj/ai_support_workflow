@@ -81,7 +81,7 @@
             <thead><tr><th>Step</th><th>Input</th><th>Output</th><th>Config used</th></tr></thead>
             <tbody>
               {% for s in steps %}
-                <tr><td>{{ s.number }}. {{ s.name }}</td><td>{{ s.input or "-" }}</td><td>{{ s.result }}</td><td>{{ s.config or "-" }}</td></tr>
+                <tr><td>{{ s.number }}. {{ s.name }}</td><td>{{ s.inputs or "-" }}</td><td>{{ s.result }}</td><td>{{ s.config or "-" }}</td></tr>
               {% endfor %}
             </tbody>
           </table></div>

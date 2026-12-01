@@ -163,17 +163,17 @@ def test_steps_carry_input_and_config(make_env):
     case = env.run(ticket("Which fees apply?"))
     steps = {s.name: s for s in journey(env.store.get(case.id), env.audit.events(case.id), ctx)}
     assert steps["Rules"].config == "rules.yaml (3 rules)"
-    assert steps["Classify"].input == "the masked message: Fees? IBAN <IBAN_1>"
+    assert steps["Classify"].inputs == "the masked message: Fees? IBAN <IBAN_1>"
     assert steps["Classify"].result == "fee_question 0.90 via fake"
     assert steps["Classify"].config == "fake: keyword fake (offline), threshold 0.7"
-    assert steps["Template"].input == "class fee_question, language en, ticket fields"
-    assert steps["Review"].input.startswith("draft ") and steps["Review"].config == "approval gate, reviewer rev-1"
+    assert steps["Template"].inputs == "class fee_question, language en, ticket fields"
+    assert steps["Review"].inputs.startswith("draft ") and steps["Review"].config == "approval gate, reviewer rev-1"
     assert steps["Reply"].config == "AI-disclosure line (en) from settings.yaml"
 
     fraud = env.run(ticket("This is fraud", id="F1"))
     steps = {s.name: s for s in journey(env.store.get(fraud.id), env.audit.events(fraud.id), ctx)}
-    assert (steps["Classify"].input, steps["Classify"].status) == ("nothing: no model call", SKIPPED)
-    assert steps["Reply"].input == "-" and steps["Review"].input == "the case, without a draft"
+    assert (steps["Classify"].inputs, steps["Classify"].status) == ("nothing: no model call", SKIPPED)
+    assert steps["Reply"].inputs == "-" and steps["Review"].inputs == "the case, without a draft"
 
 
 # --- AI decision box ---------------------------------------------------------------------------------
