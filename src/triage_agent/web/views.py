@@ -96,7 +96,8 @@ class ConsoleViews:
         current = self.now()
         selected = view.selected
         is_final = bool(selected and selected.state in FINAL_STATES)
-        steps, ai = [], None
+        steps = []
+        ai = None
         if selected:
             ctx = self._trail_context(view)
             steps = journey(selected, view.events, ctx)

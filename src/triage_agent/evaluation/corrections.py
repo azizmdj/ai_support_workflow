@@ -23,7 +23,8 @@ def export_corrections(store: SQLiteCaseStore, audit: AuditLog, out: Path = CAND
     for e in audit.events():
         if e.event == "class_corrected":
             latest[e.case_id] = e.payload["new_class"]
-    lines, skipped = [], 0
+    lines: list[str] = []
+    skipped = 0
     for case_id, new_class in latest.items():
         case = store.get(case_id)
         ticket = store.get_ticket(case.ticket_id)

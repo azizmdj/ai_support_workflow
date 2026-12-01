@@ -12,6 +12,11 @@ from ..models import ALLOWED_TRANSITIONS
 from ..providers.registry import effective_params
 from .durations import human_duration
 
+TEST_MODEL = "test model (no real AI)"
+RISK_LABELS = {"locked": "locked: always a person", "normal": "normal"}
+REPLY_LABELS = {"template": "approved template", "none": "no draft: a person replies"}
+PROMPT_PLACEHOLDER = "(the masked customer message goes here)"
+
 
 def provider_rows(config: Config, chain: list[str], env: Mapping[str, str]) -> list[dict]:
     rows = []
@@ -36,13 +41,6 @@ def provider_rows(config: Config, chain: list[str], env: Mapping[str, str]) -> l
             "key": key,
         })
     return rows
-
-
-TEST_MODEL = "test model (no real AI)"
-
-
-RISK_LABELS = {"locked": "locked: always a person", "normal": "normal"}
-REPLY_LABELS = {"template": "approved template", "none": "no draft: a person replies"}
 
 
 def provider_label(config: Config, pid: str) -> str:
@@ -91,9 +89,6 @@ def template_rows(config: Config) -> list[dict]:
     rows = sorted(config.templates.values(), key=lambda t: (order.get(t.class_name, 99), t.id, t.lang))
     return [{"id": t.id, "class": t.class_name, "lang": t.lang, "fields": ", ".join(t.required_fields) or "-",
              "body": t.body.strip("\n"), "file": f"pack/templates/{t.lang}/{t.id}.md"} for t in rows]
-
-
-PROMPT_PLACEHOLDER = "(the masked customer message goes here)"
 
 
 def classifier_prompt(config: Config) -> tuple[str, str]:

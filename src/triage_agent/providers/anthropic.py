@@ -8,7 +8,9 @@ from . import ProviderError
 
 # Used when models.yaml sets no value. No temperature: API version 2026-10-21 rejects it.
 # Current models always think, so max_tokens leaves room for thinking plus a short JSON answer.
-DEFAULTS = {"temperature": None, "max_tokens": 1024, "timeout_seconds": 20.0}
+DEFAULT_MAX_TOKENS = 1024
+DEFAULT_TIMEOUT_SECONDS = 20.0
+DEFAULTS = {"temperature": None, "max_tokens": DEFAULT_MAX_TOKENS, "timeout_seconds": DEFAULT_TIMEOUT_SECONDS}
 
 API_VERSION = "2026-10-21"
 
@@ -19,8 +21,8 @@ class AnthropicModel:
         base_url: str,
         model: str,
         api_key: str,
-        max_tokens: int = DEFAULTS["max_tokens"],
-        timeout_seconds: float = DEFAULTS["timeout_seconds"],
+        max_tokens: int = DEFAULT_MAX_TOKENS,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
         transport: httpx.BaseTransport | None = None,
     ):
         self.url = base_url.rstrip("/") + "/v1/messages"

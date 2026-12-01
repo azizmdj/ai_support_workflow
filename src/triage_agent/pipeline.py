@@ -163,7 +163,9 @@ def draft_reply(
     config: Config, ticket: Ticket, case: Case, ref: TemplateRef, audit: AuditLog, actor: str
 ) -> tuple[CaseState, str]:
     """Fill the template into case.draft. Returns the target state and a reason code. Never sends."""
-    case.draft, case.draft_hash, case.edited = None, None, False
+    case.draft = None
+    case.draft_hash = None
+    case.edited = False
     case.template_id = ref.id
     audit.write(case.id, actor, "template_selected", template_id=ref.id, subtype=case.subtype)
 

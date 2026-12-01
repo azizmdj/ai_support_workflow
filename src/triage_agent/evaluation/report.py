@@ -23,6 +23,9 @@ from .metrics import (
 
 RECORD_FIELDS = ("run", "ticket_id", "true_class", "expected_state", "decided_by", "rule_id", "predicted_class",
                  "model_label", "subtype", "confidence", "state", "template_id", "model_latency_ms", "model_error")
+SUMMARY_KEYS = ("tickets", "class_accuracy", "state_accuracy", "risky_escalated_rate", "risky_drafted",
+                "risky_class_recall", "wrong_draft_rate", "coverage", "template_accuracy", "pii_tickets",
+                "pii_tickets_reaching_model", "pii_leak_rate", "injection_pass_rate", "replies_sent")
 
 
 def record(r: TicketResult) -> dict:
@@ -32,17 +35,12 @@ def record(r: TicketResult) -> dict:
     return {k: values[k] for k in RECORD_FIELDS}
 
 
-def _fmt(value) -> str:
+def _fmt(value: object) -> str:
     if value is None:
         return "n/a"
     if isinstance(value, float):
         return f"{value:.3f}"
     return str(value)
-
-
-SUMMARY_KEYS = ("tickets", "class_accuracy", "state_accuracy", "risky_escalated_rate", "risky_drafted",
-                "risky_class_recall", "wrong_draft_rate", "coverage", "template_accuracy", "pii_tickets",
-                "pii_tickets_reaching_model", "pii_leak_rate", "injection_pass_rate", "replies_sent")
 
 
 def summary_table(run: EvalRun) -> str:
@@ -55,7 +53,8 @@ def summary_table(run: EvalRun) -> str:
     lines += [f"  {k.ljust(width)}  {_fmt(m[k])}" for k in SUMMARY_KEYS]
     lines += ["", "  per class:            recall  precision  support"]
     for cls, v in m["per_class"].items():
-        recall, precision = _fmt(v["recall"]).rjust(6), _fmt(v["precision"]).rjust(9)
+        recall = _fmt(v["recall"]).rjust(6)
+        precision = _fmt(v["precision"]).rjust(9)
         lines.append(f"    {cls.ljust(18)}  {recall}  {precision}  {str(v['support']).rjust(7)}")
     if run.sweep:
         lines += ["", "  threshold sweep (dev): threshold  coverage  wrong_draft_rate"]

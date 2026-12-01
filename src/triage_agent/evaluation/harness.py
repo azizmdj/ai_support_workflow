@@ -262,6 +262,6 @@ class EvalRun:
     sweep: list[dict] | None
     runs: list[list[TicketResult]] = field(default_factory=list)  # every run, runs[0] is results
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.runs:
             self.runs = [self.results]

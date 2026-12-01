@@ -7,7 +7,10 @@ import httpx
 from . import ProviderError
 
 # Used when models.yaml sets no value for a provider of this kind.
-DEFAULTS = {"temperature": 0.0, "max_tokens": 300, "timeout_seconds": 20.0}
+DEFAULT_TEMPERATURE = 0.0
+DEFAULT_MAX_TOKENS = 300
+DEFAULT_TIMEOUT_SECONDS = 20.0
+DEFAULTS = {"temperature": DEFAULT_TEMPERATURE, "max_tokens": DEFAULT_MAX_TOKENS, "timeout_seconds": DEFAULT_TIMEOUT_SECONDS}
 
 
 class OpenAICompatibleModel:
@@ -16,9 +19,9 @@ class OpenAICompatibleModel:
         base_url: str,
         model: str,
         api_key: str | None = None,
-        temperature: float = DEFAULTS["temperature"],
-        max_tokens: int = DEFAULTS["max_tokens"],
-        timeout_seconds: float = DEFAULTS["timeout_seconds"],
+        temperature: float = DEFAULT_TEMPERATURE,
+        max_tokens: int = DEFAULT_MAX_TOKENS,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
         transport: httpx.BaseTransport | None = None,
     ):
         self.url = base_url.rstrip("/") + "/chat/completions"

@@ -84,8 +84,10 @@ def latest_eval(results_dir: Path, provider_order: Sequence[str] = ()) -> dict |
         except ValueError:
             return None
 
-    tickets, accuracy = num("tickets"), num("class_accuracy")
-    pii, leak = num("pii_tickets"), num("pii_leak_rate")
+    tickets = num("tickets")
+    accuracy = num("class_accuracy")
+    pii = num("pii_tickets")
+    leak = num("pii_leak_rate")
     return {
         "provider": best["provider"],
         "split": best["split"],

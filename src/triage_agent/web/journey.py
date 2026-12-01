@@ -28,6 +28,16 @@ _NO_DRAFT = {
     "no_draft_class": "class has no template",
 }
 
+BOX_TEXT_CHARS = 160  # the box shows the start of the masked text; the full text is under "How this was decided"
+
+# The AI box's one-line summary, by the classified row's reason code.
+_AI_SUMMARY = {
+    "model": "The AI picked a class with enough confidence.",
+    "low_confidence": "The AI was not sure enough, so a person decides.",
+    "model_unclear": "The AI could not tell which class this is, so a person decides.",
+    "unknown_label": "The AI answered with a class that does not exist, so a person decides.",
+}
+
 
 @dataclass(frozen=True)
 class Step:
@@ -215,9 +225,6 @@ class AIDecision:
     facts: list[tuple[str, str]] = field(default_factory=list)  # short (label, value) pairs shown on one line
 
 
-BOX_TEXT_CHARS = 160  # the box shows the start of the masked text; the full text is under "How this was decided"
-
-
 def _short(text: str) -> str:
     if len(text) <= BOX_TEXT_CHARS:
         return text
@@ -233,16 +240,10 @@ def rule_fired_text(rule_id: object, pattern: str | None) -> str:
     return text
 
 
-_AI_SUMMARY = {
-    "model": "The AI picked a class with enough confidence.",
-    "low_confidence": "The AI was not sure enough, so a person decides.",
-    "model_unclear": "The AI could not tell which class this is, so a person decides.",
-    "unknown_label": "The AI answered with a class that does not exist, so a person decides.",
-}
-
-
 def ai_decision(case: Case, rows: list[AuditEvent], ctx: Context | None = None) -> AIDecision:
-    ctx = ctx or Context()
+    """The AI decision box: whether a model was called, what it answered and why the case went where it did."""
+    if ctx is None:
+        ctx = Context()
     first = {}
     for row in rows:
         first.setdefault(row.event, row)

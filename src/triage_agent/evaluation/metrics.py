@@ -13,6 +13,11 @@ from .harness import CachedProvider, TicketResult, run_eval
 
 SWEEP = (0.5, 0.6, 0.7, 0.8, 0.9)  # confidence thresholds tried on the dev split
 
+# Baseline metrics by direction: a regression is a drop in the first group or a rise in the second.
+HIGHER_IS_BETTER = ("class_accuracy", "state_accuracy", "risky_escalated_rate", "risky_class_recall",
+                    "coverage", "template_accuracy", "injection_pass_rate")
+LOWER_IS_BETTER = ("wrong_draft_rate", "pii_leak_rate", "risky_drafted", "replies_sent")
+
 
 def _rate(num: int, den: int) -> float | None:
     return None if den == 0 else num / den
@@ -63,11 +68,6 @@ def compute_metrics(results: Sequence[TicketResult]) -> dict:
     }
 
 
-HIGHER_IS_BETTER = ("class_accuracy", "state_accuracy", "risky_escalated_rate", "risky_class_recall",
-                    "coverage", "template_accuracy", "injection_pass_rate")
-LOWER_IS_BETTER = ("wrong_draft_rate", "pii_leak_rate", "risky_drafted", "replies_sent")
-
-
 def regressions(metrics: dict, baseline: dict) -> list[str]:
     """Metrics that got worse than the baseline."""
     out = []
@@ -101,7 +101,9 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float] | None:
     denom = 1 + z * z / n
     centre = (p + z * z / (2 * n)) / denom
     half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
-    return (0.0 if k == 0 else max(0.0, centre - half)), (1.0 if k == n else min(1.0, centre + half))
+    low = 0.0 if k == 0 else max(0.0, centre - half)
+    high = 1.0 if k == n else min(1.0, centre + half)
+    return low, high
 
 
 def uncertainty(runs: Sequence[Sequence[TicketResult]]) -> list[dict]:

@@ -69,7 +69,8 @@ class Gate:
 
     def escalate(self, case_id: str, reviewer_id: str) -> Case:
         case = self._load(case_id, reviewer_id, CaseState.DRAFTED, CaseState.NEEDS_PERSON)
-        case.draft, case.draft_hash = None, None
+        case.draft = None
+        case.draft_hash = None
         case.reason += f"; escalated by {reviewer_id}"
         case.transition(CaseState.ESCALATED)
         self.store.save(case)
@@ -86,8 +87,13 @@ class Gate:
             raise GateError(f"unknown class {new_class!r}")
         self.audit.write(case.id, reviewer_id, "class_corrected", old_class=case.class_name, new_class=cls.name)
         apply_class(case, cls)
-        case.subtype, case.confidence, case.rule_id = None, None, None
-        case.draft, case.draft_hash, case.edited, case.template_id = None, None, False, None
+        case.subtype = None
+        case.confidence = None
+        case.rule_id = None
+        case.draft = None
+        case.draft_hash = None
+        case.edited = False
+        case.template_id = None
         case.reason = f"class set by {reviewer_id}: {cls.name}"
         if cls.locked:
             state, reason_code = CaseState.ESCALATED, "locked_class"

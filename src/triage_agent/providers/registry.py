@@ -12,6 +12,9 @@ from ..llm import FakeLLM, FallbackChain, LLMClassifier, LLMProvider
 from ..runtime import PROVIDER_ENV, load_runtime
 from . import anthropic, openai_compatible
 
+# Per adapter kind: temperature, max_tokens and timeout_seconds used when models.yaml sets no value.
+DEFAULTS = {"openai_compatible": openai_compatible.DEFAULTS, "anthropic": anthropic.DEFAULTS}
+
 
 def active_route(config: Config, override: Sequence[str] | None = None) -> list[str]:
     """The provider chain: the override (TRIAGE_PROVIDER or --provider) if given, else routing.default."""
@@ -33,9 +36,6 @@ def _key(provider: ProviderConfig, env: Mapping[str, str]) -> str | None:
             f"provider {provider.id} needs the environment variable {provider.api_key_env}, which is not set"
         ])
     return value
-
-
-DEFAULTS = {"openai_compatible": openai_compatible.DEFAULTS, "anthropic": anthropic.DEFAULTS}
 
 
 def effective_params(provider: ProviderConfig) -> dict[str, float | int | None]:

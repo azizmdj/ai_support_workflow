@@ -6,7 +6,7 @@ import json
 import logging
 import re
 from collections.abc import Iterable, Sequence
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from pydantic import ValidationError
 
@@ -15,6 +15,13 @@ from .config import ClassConfig
 from .models import ClassifierResult
 from .providers import ProviderError, TextModel
 from .rules import normalize, pattern_matches
+
+logger = logging.getLogger(__name__)
+
+MESSAGE_OPEN = "<customer_message>"
+MESSAGE_CLOSE = "</customer_message>"
+_DELIMITER = re.compile(r"</?\s*customer_message\s*>", re.IGNORECASE)
+_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
 
 
 class LLMProvider(Protocol):
@@ -48,13 +55,14 @@ class FakeLLM:
         self.keywords = keywords if keywords is not None else DEFAULT_KEYWORDS
         self.calls = 0
 
-    def classify(self, text: str, classes: Sequence[ClassConfig]) -> Any:
+    def classify(self, text: str, classes: Sequence[ClassConfig]) -> ClassifierResult:
         self.calls += 1
         if self._script is not None:
             item = self._script.pop(0) if len(self._script) > 1 else self._script[0]
             if isinstance(item, BaseException):
                 raise item
-            return item
+            # Returned as scripted, even when it is not a valid result: callers must re-validate model output.
+            return cast(ClassifierResult, item)
         known = {c.name for c in classes}
         normalized = normalize(text)
         hits: dict[str, str | None] = {}
@@ -72,11 +80,6 @@ class FakeLLM:
 
 
 # --- Real models -------------------------------------------------------------------------------
-logger = logging.getLogger(__name__)
-
-MESSAGE_OPEN, MESSAGE_CLOSE = "<customer_message>", "</customer_message>"
-_DELIMITER = re.compile(r"</?\s*customer_message\s*>", re.IGNORECASE)
-_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
 
 
 def build_system_prompt(classes: Sequence[ClassConfig]) -> str:
@@ -116,7 +119,8 @@ def parse_result(raw: str) -> ClassifierResult:
     fenced = _FENCE.match(text)
     if fenced:
         text = fenced.group(1)
-    start, end = text.find("{"), text.rfind("}")
+    start = text.find("{")
+    end = text.rfind("}")
     if start == -1 or end < start:
         raise ProviderError("no JSON object in model output")
     try:
