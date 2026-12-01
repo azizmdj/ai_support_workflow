@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from conftest import ticket
 
+from triage_agent.config import load_config
 from triage_agent.llm import FakeLLM
 from triage_agent.models import CaseState, ClassifierResult, text_hash
 from triage_agent.pipeline import DuplicateTicket
@@ -71,8 +72,6 @@ def test_missing_field_blocks_draft(make_env):
 
 
 def test_unsupported_language_blocks_draft(make_env, pack):
-    from triage_agent.config import load_config
-
     (pack / "templates/de/card_blocked_general.md").unlink()  # the en version stays, so the pack is valid
     env = make_env(llm=scripted("card_blocked"), cfg=load_config(pack))
     case = env.run(ticket("Meine Karte ist gesperrt", language="de"))

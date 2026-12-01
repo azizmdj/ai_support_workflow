@@ -2,10 +2,13 @@ import json
 
 import httpx
 import pytest
+from conftest import edit_yaml
 
+from triage_agent.config import ConfigError, ProviderConfig, load_config
 from triage_agent.providers import ProviderError
 from triage_agent.providers.anthropic import AnthropicModel
 from triage_agent.providers.openai_compatible import OpenAICompatibleModel
+from triage_agent.providers.registry import build_provider
 
 KEY = "test-key-not-real-0001"
 
@@ -111,9 +114,6 @@ def test_anthropic_errors_raise_provider_error(handler):
 
 # --- Hyperparameters from models.yaml ----------------------------------------------------------------
 def build(provider_fields, kind="openai_compatible"):
-    from triage_agent.config import ProviderConfig
-    from triage_agent.providers.registry import build_provider
-
     seen = []
     reply = ({"choices": [{"message": {"content": "x"}}]} if kind == "openai_compatible"
              else {"content": [{"type": "text", "text": "x"}], "stop_reason": "end_turn"})
@@ -143,10 +143,6 @@ def test_overrides_reach_the_request():
     ("timeout_seconds", 0.5), ("timeout_seconds", 121),
 ])
 def test_invalid_hyperparameters_are_rejected(pack, field, value):
-    from conftest import edit_yaml
-
-    from triage_agent.config import ConfigError, load_config
-
     edit_yaml(pack / "models.yaml", lambda d: d["providers"][1].update({field: value}))
     with pytest.raises(ConfigError) as info:
         load_config(pack)
@@ -154,10 +150,6 @@ def test_invalid_hyperparameters_are_rejected(pack, field, value):
 
 
 def test_anthropic_temperature_is_rejected(pack):
-    from conftest import edit_yaml
-
-    from triage_agent.config import ConfigError, load_config
-
     edit_yaml(pack / "models.yaml", lambda d: d["providers"][2].update(temperature=0.2))
     with pytest.raises(ConfigError, match="temperature is not supported for kind anthropic"):
         load_config(pack)

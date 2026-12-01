@@ -1,7 +1,12 @@
+from html import escape, unescape
+
 from conftest import edit_yaml
 from fastapi.testclient import TestClient
 
+from triage_agent.config import UNCLEAR
+from triage_agent.llm import build_system_prompt
 from triage_agent.web.app import create_app
+from triage_agent.web.system import provider_rows
 
 FAKE_KEY = "test-key-not-real-0007"
 
@@ -54,8 +59,6 @@ def test_system_page_shows_key_status_but_never_a_key(monkeypatch):
     assert "Model: openai_main, then test model (no real AI)" in html
     for page in ("/system", "/", "/health"):
         assert FAKE_KEY not in TestClient(app).get(page).text
-    from triage_agent.web.system import provider_rows
-
     assert provider_rows(app.state.config, ["openai_main"], {})[0]["key"] == "OPENAI_API_KEY: not set"
 
 
@@ -70,9 +73,6 @@ def test_system_get_changes_nothing_and_escapes_config_text(pack):
 
 
 def test_setup_page_shows_prompt_templates_fields_and_where_to_edit():
-    from triage_agent.config import UNCLEAR
-    from triage_agent.llm import build_system_prompt
-
     app = create_app(db_path=":memory:", seed_tickets=None)
     html = system_html(app)
     config = app.state.config
@@ -100,12 +100,8 @@ def test_setup_page_shows_prompt_templates_fields_and_where_to_edit():
 
 
 def html_escape(text):
-    import html
-
-    return html.escape(text, quote=True).replace("&#x27;", "&#39;")
+    return escape(text, quote=True).replace("&#x27;", "&#39;")
 
 
 def html_unescape(text):
-    import html
-
-    return html.unescape(text)
+    return unescape(text)

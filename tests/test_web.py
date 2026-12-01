@@ -733,8 +733,6 @@ def test_monitor_tie_on_date_and_split_goes_to_the_first_provider_in_models_yaml
     # File names sort anthropic_* first; models.yaml lists openai_main before the Anthropic providers.
     for provider in ("anthropic_haiku", "openai_main", "unknown_provider"):
         (tmp_path / f"{provider}-test-2026-11-18.md").write_text(report(provider), encoding="utf-8")
-    from triage_agent.web import monitor
-
     order = ["fake", "openai_main", "anthropic_alt", "anthropic_haiku"]
     assert monitor.latest_eval(tmp_path, order)["provider"] == "openai_main"
     assert monitor.latest_eval(tmp_path, ["anthropic_haiku", "openai_main"])["provider"] == "anthropic_haiku"

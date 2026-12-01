@@ -3,13 +3,17 @@ import re
 from collections import Counter
 from datetime import date
 
+import httpx
 import pytest
+from conftest import ticket
 
 from triage_agent import DEFAULT_PACK
 from triage_agent import evaluation as ev
+from triage_agent.__main__ import main
 from triage_agent.config import ConfigError, load_config
 from triage_agent.evaluation import TicketResult, compute_metrics, leaked
 from triage_agent.llm import LLMClassifier
+from triage_agent.rules import match_rules
 
 TICKETS = ev.load_eval_tickets()
 MIN_COUNTS = {"fraud_report": 14, "complaint": 12, "card_blocked": 16, "pending_transfer": 14,
@@ -70,8 +74,6 @@ def test_hard_cases_are_present():
 
 
 def test_risky_keyword_free_tickets_really_have_no_rule_keyword():
-    from triage_agent.rules import match_rules
-
     config = load_config(DEFAULT_PACK)
     for t in TICKETS:
         if "no_keyword" in t.tags:
@@ -161,8 +163,6 @@ def test_recorder_never_sees_seeded_values():
 
 
 def test_recorder_wraps_real_adapters(monkeypatch):
-    import httpx
-
     config = load_config(DEFAULT_PACK)
 
     def handler(request):
@@ -231,8 +231,6 @@ def test_report_has_no_message_text_pii_or_keys(fake_runs, tmp_path):
 
 
 def test_cli_eval_writes_report(tmp_path, capsys):
-    from triage_agent.__main__ import main
-
     assert main(["eval", "--split", "test", "--out", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert "RISKY TICKETS DRAFTED" in out and "threshold sweep" not in out
@@ -329,8 +327,6 @@ class BrokenModel:
 
 
 def test_export_corrections_masks_and_marks_for_review(make_env, tmp_path):
-    from conftest import ticket
-
     env = make_env()
     case = env.run(ticket("Hello, my IBAN DE89 3704 0044 0532 0130 00, what is this?", id="T9"))
     env.gate.config = env.config
@@ -344,15 +340,11 @@ def test_export_corrections_masks_and_marks_for_review(make_env, tmp_path):
 
 
 def test_cli_export_corrections_needs_a_database(tmp_path, capsys):
-    from triage_agent.__main__ import main
-
     assert main(["export-corrections", "--out", str(tmp_path / "c.jsonl")]) == 2
     assert "TRIAGE_DB" in capsys.readouterr().err
 
 
 def test_cli_eval_live_without_key_exits_clearly(tmp_path, capsys):
-    from triage_agent.__main__ import main
-
     assert main(["eval", "--provider", "openai_main", "--out", str(tmp_path)]) == 2
     assert "OPENAI_API_KEY" in capsys.readouterr().err
     assert list(tmp_path.iterdir()) == []

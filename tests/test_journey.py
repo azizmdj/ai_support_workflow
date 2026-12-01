@@ -1,8 +1,11 @@
 from conftest import ticket
 
-from triage_agent.llm import FakeLLM
+from triage_agent.config import load_config
+from triage_agent.gate import Gate
+from triage_agent.llm import FakeLLM, FallbackChain
+from triage_agent.masking import MaskingError
 from triage_agent.models import ClassifierResult
-from triage_agent.web.journey import STEPS, journey
+from triage_agent.web.journey import STEPS, Context, ai_decision, journey
 
 DONE, SKIPPED, TURN, PENDING = "Done", "Skipped", "Your turn", "Pending"
 
@@ -56,8 +59,6 @@ def test_needs_person_with_missing_field(make_env):
 
 
 def test_needs_person_with_missing_language(make_env, pack):
-    from triage_agent.config import load_config
-
     (pack / "templates/de/card_blocked_general.md").unlink()  # the en version stays, so the pack is valid
     env = make_env(llm=scripted("card_blocked"), cfg=load_config(pack))
     case = env.run(ticket("Karte gesperrt", language="de"))
@@ -145,8 +146,6 @@ def test_taken_and_reviewer_escalated_cases(make_env):
 
 
 def test_class_correction_is_shown(make_env, config):
-    from triage_agent.gate import Gate
-
     env = make_env(llm=scripted("fee_question", 0.3))
     gate = Gate(env.store, env.audit, env.source, config)
     case = env.run(ticket("hm"))
@@ -158,9 +157,6 @@ def test_class_correction_is_shown(make_env, config):
 
 
 def test_steps_carry_input_and_config(make_env):
-    from triage_agent.llm import FallbackChain
-    from triage_agent.web.journey import Context
-
     ctx = Context(threshold=0.7, rule_count=3, providers={"fake": "fake: keyword fake (offline)"},
                   chain="fake", masked="Fees? IBAN <IBAN_1>", reviewer="rev-1")
     env = make_env(llm=FallbackChain([("fake", FakeLLM(script=[ClassifierResult(label="fee_question", confidence=0.9)]))]))
@@ -182,9 +178,6 @@ def test_steps_carry_input_and_config(make_env):
 
 # --- AI decision box ---------------------------------------------------------------------------------
 def test_ai_decision_lines_without_a_usable_model_answer(make_env):
-    from triage_agent.masking import MaskingError
-    from triage_agent.web.journey import Context, ai_decision
-
     env = make_env(llm=FakeLLM(script=[MaskingError("boom")]))
     case = env.run(ticket("Which fees apply?"))
     ai = ai_decision(env.store.get(case.id), env.audit.events(case.id))

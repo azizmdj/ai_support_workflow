@@ -5,13 +5,16 @@ import re
 import httpx
 import pytest
 from conftest import edit_yaml, ticket
+from fastapi.testclient import TestClient
 
 from triage_agent import REPO_ROOT
 from triage_agent.config import UNCLEAR, ConfigError, load_config
 from triage_agent.llm import MESSAGE_CLOSE, MESSAGE_OPEN, FallbackChain, LLMClassifier, build_system_prompt, parse_result
 from triage_agent.models import CaseState
 from triage_agent.providers import ProviderError
+from triage_agent.providers.openai_compatible import OpenAICompatibleModel
 from triage_agent.providers.registry import build_llm
+from triage_agent.web.app import create_app
 
 
 class RecordingModel:
@@ -281,8 +284,6 @@ def test_missing_env_var_names_the_variable_not_the_value(config):
 
 
 def test_console_startup_fails_clearly_without_key(monkeypatch):
-    from triage_agent.web.app import create_app
-
     monkeypatch.setenv("TRIAGE_PROVIDER", "openai_main")
     with pytest.raises(ConfigError, match="OPENAI_API_KEY"):
         create_app(db_path=":memory:", seed_tickets=None)
@@ -334,7 +335,6 @@ def test_no_pii_reaches_a_model_audit_or_log(make_env, caplog, mode):
         return httpx.Response(500 if mode != "ok" else 200,
                               json={"choices": [{"message": {"content": '{"label": "x", "confidence": 0.1}'}}]})
 
-    from triage_agent.providers.openai_compatible import OpenAICompatibleModel
     http_model = OpenAICompatibleModel("https://api.example.test/v1", "m", "test-key-not-real-0003",
                                        transport=httpx.MockTransport(handler))
     chain = FallbackChain([("http", LLMClassifier(http_model)), ("first", LLMClassifier(first)),
@@ -353,10 +353,6 @@ def test_no_pii_reaches_a_model_audit_or_log(make_env, caplog, mode):
 
 # --- Console -------------------------------------------------------------------------------------------
 def test_details_show_masked_message():
-    from fastapi.testclient import TestClient
-
-    from triage_agent.web.app import create_app
-
     app = create_app(db_path=":memory:", seed_tickets=None)
     case = app.state.pipeline.process(ticket("Fees? IBAN DE89 3704 0044 0532 0130 00, mail a.b@example.org", id="M1"))
     html = TestClient(app).get(f"/cases/{case.id}").text

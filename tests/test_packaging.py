@@ -1,6 +1,7 @@
 import yaml
 from fastapi.testclient import TestClient
 
+import triage_agent.__main__ as cli
 from triage_agent import REPO_ROOT
 from triage_agent.web.app import create_app
 
@@ -32,8 +33,6 @@ def test_health_shows_chain_but_never_a_key(monkeypatch):
 
 
 def test_serve_has_host_option(monkeypatch):
-    import triage_agent.__main__ as cli
-
     seen = {}
     monkeypatch.setattr(cli, "serve", lambda pack, host, port: seen.update(host=host, port=port) or 0)
     assert cli.main(["serve"]) == 0 and seen == {"host": "127.0.0.1", "port": 8000}

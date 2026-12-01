@@ -4,14 +4,17 @@ export-corrections (reviewer corrections to a masked candidate file for human re
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
-from . import DEFAULT_PACK
+from . import DEFAULT_PACK, evaluation
+from .audit import AuditLog
 from .config import UNCLEAR, ConfigError, load_config
 from .masking import mask
 from .providers import ProviderError
 from .providers.registry import build_llm
+from .store import SQLiteCaseStore, connect
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -77,8 +80,6 @@ def _positive(value: str) -> int:
 
 def run_eval_command(pack: Path, split: str, provider: str | None, out: Path | None, write_baseline: bool,
                      repeat: int = 1) -> int:
-    from . import evaluation
-
     config = load_config(pack)
     if write_baseline:
         evaluation.write_baseline(config)
@@ -93,12 +94,6 @@ def run_eval_command(pack: Path, split: str, provider: str | None, out: Path | N
 
 def export_corrections_command(db: str | None, out: Path | None) -> int:
     """Reviewer corrections -> masked candidate tickets. No model is trained; a person reviews the file."""
-    import os
-
-    from . import evaluation
-    from .audit import AuditLog
-    from .store import SQLiteCaseStore, connect
-
     db = db or os.environ.get("TRIAGE_DB", "")
     if not db or db == ":memory:" or not Path(db).is_file():
         print("export-corrections needs an existing SQLite case store: pass --db or set TRIAGE_DB", file=sys.stderr)
@@ -112,9 +107,10 @@ def export_corrections_command(db: str | None, out: Path | None) -> int:
 
 
 def serve(pack: Path, host: str, port: int) -> int:
-    import uvicorn
+    # Imported here so that classify, eval and export-corrections do not load FastAPI and uvicorn (about 0.4 s).
+    import uvicorn  # noqa: PLC0415
 
-    from .web.app import create_app
+    from .web.app import create_app  # noqa: PLC0415
 
     # DB path from TRIAGE_DB (default in-memory), reviewer id from TRIAGE_REVIEWER.
     uvicorn.run(create_app(pack=pack), host=host, port=port)
